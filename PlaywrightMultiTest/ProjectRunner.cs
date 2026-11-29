@@ -262,6 +262,15 @@ namespace PlaywrightMultiTest
                         // This enables ShaderDebugService's debug folder persistence.
                         var userDataDir = Path.Combine(Path.GetTempPath(), "SpawnDev.MultiMedia.PlaywrightProfile");
                         Directory.CreateDirectory(userDataDir);
+                        // The profile's HTTP cache goes before every run (as in the RTC / ILGPU / Codecs runners): a run publishes fresh files,
+                        // so the cache holds nothing it needs; site storage stays. Measured in SpawnDev.RTC 2026-11-29: the page booted dotnet.js
+                        // and assemblies cached from an hours-old publish, so browser tests ran OLD code.
+                        foreach (var cacheDir in new[] { "Cache", "Code Cache" })
+                        {
+                            var cachePath = Path.Combine(userDataDir, "Default", cacheDir);
+                            try { if (Directory.Exists(cachePath)) Directory.Delete(cachePath, true); }
+                            catch (Exception ex) { LogStatus($"Could not clear the profile's {cacheDir} ({ex.Message}); stale cached boot files would make the browser run old code"); }
+                        }
                         LogStatus($"Launching Chromium (persistent profile: {userDataDir})...");
                         testableProject.BrowserContext = await testableProject.Playwright.Chromium.LaunchPersistentContextAsync(
                             userDataDir,

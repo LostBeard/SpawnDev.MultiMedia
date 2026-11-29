@@ -83,6 +83,8 @@ namespace PlaywrightMultiTest
                 {
                     context.Response.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
                     context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
+                    // A persistent profile + a republish: a cached dotnet.js could boot the OLD assemblies (SpawnDev.RTC, 2026-11-29).
+                    context.Response.Headers["Cache-Control"] = "no-store";
                     await next();
                 });
 
