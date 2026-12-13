@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.6.2 (2026-12-13)
+
+### Security
+- Microsoft.AspNetCore.Components.Web 10.0.2 -> 10.0.16: it brought Microsoft.Extensions.Validation 10.0.2, which is affected by
+  CVE-2026-136568 / GHSA-rqwp-67g9-2w53 (ASP.NET Core denial of service, fixed in 10.0.16; NuGet warned NU1903 in every consumer).
+  The demo's Microsoft.AspNetCore.Components.WebAssembly (+ DevServer) move to 10.0.16 too.
+
+### Changed
+- SpawnDev.ILGPU 5.4.37 -> 5.4.74 and SpawnDev.SpawnJS 3.0.10 -> 3.0.14 (the versions its consumers, SpawnGen and SpawnDev.RTC, already
+  resolve). No API change.
+
+### Tests
+- PlaywrightMultiTest on NV1080 (RTX 2060, a USB camera): 180 passed, 0 failed.
+
 ## 2.6.1 (2026-11-18)
 
 ### Changed
