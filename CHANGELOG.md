@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.6.3 (2026-12-15)
+
+### Added
+- AAC decoding: `IAudioDecoder` and `AudioDecoderFactory.CreateAacAsync(audioSpecificConfig, sampleRate, channels)`. Windows uses the
+  Media Foundation AAC decoder MFT (`WindowsAacDecoder`); the browser uses WebCodecs `AudioDecoder` (`BrowserAudioDecoder`). Raw AAC
+  access units (an MP4 sample or Matroska block) in, interleaved 32-bit float out. `AudioDecoderFactory.DecodeAllAsync` decodes a whole
+  track and drops the priming the container names (MP4 edit list / Matroska CodecDelay), keeping the end padding, as ffmpeg does.
+  `AacCodecString` gives the RFC 6381 string (`mp4a.40.2` ...). For SpawnGen's Load Video (ComfyUI's SaveVideo writes AAC in MP4).
+
+### Tests
+- `AacDecoder_MatchesFfmpegOnAComfyUIMp4Track`: the AAC track of a ComfyUI SaveVideo MP4 against ffmpeg's decode (what ComfyUI's
+  LoadVideo returns): desktop (Media Foundation) max 1.5e-3 / mean 6.4e-6, browser (Chrome WebCodecs) passes too.
+- PlaywrightMultiTest on NV1080 (RTX 2060, a USB camera): 182 passed, 0 failed.
+
 ## 2.6.2 (2026-12-13)
 
 ### Security
