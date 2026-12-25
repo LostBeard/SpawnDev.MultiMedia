@@ -42,6 +42,10 @@ namespace SpawnDev.MultiMedia.Windows
         // DXGI_FORMAT
         public const uint DXGI_FORMAT_B8G8R8A8_UNORM = 87;
 
+        // Errors
+        public const int DXGI_ERROR_ACCESS_LOST = unchecked((int)0x887A0026);
+        public const int DXGI_ERROR_WAIT_TIMEOUT = unchecked((int)0x887A0027);
+
         // IIDs
         public static readonly Guid IID_IDXGIFactory = new("7b7166ec-21c7-44ae-b21a-c9ae321ae369");
         public static readonly Guid IID_ID3D11Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");

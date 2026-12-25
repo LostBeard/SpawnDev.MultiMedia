@@ -7,6 +7,8 @@ namespace SpawnDev.MultiMedia.Windows
     /// Windows screen capture track using DXGI Desktop Duplication.
     /// Captures the primary display as BGRA frames at the monitor's refresh rate.
     /// Available on Windows 8+ (DXGI 1.2).
+    /// Windows takes the desktop away for a while when the screen is locked, a prompt asks for an administrator, or the display mode changes: the track is
+    /// <see cref="Muted"/> then and goes on by itself. After a change of the display mode the pictures, <see cref="Width"/> and <see cref="Height"/> have the new size.
     /// </summary>
     [SupportedOSPlatform("windows")]
     public class WindowsDisplayTrack : IVideoTrack
@@ -18,12 +20,11 @@ namespace SpawnDev.MultiMedia.Windows
 
         private Thread? _captureThread;
         private volatile bool _capturing;
+        private readonly ManualResetEventSlim _stopping = new(false);      // ends a wait for the desktop at once
         private bool _disposed;
-        // Set when Dispose runs ON the capture thread (from an OnFrame handler): the capture loop is still
-        // on that thread's stack, so it releases the native objects itself when it unwinds.
-        private volatile bool _releaseOnLoopExit;
         private bool _enabled = true;
-        private string _readyState = "live";
+        private volatile bool _muted;
+        private int _ended;
         private string _contentHint = "detail";
 
         public string Id { get; }
@@ -39,8 +40,9 @@ namespace SpawnDev.MultiMedia.Windows
             set => _enabled = value;
         }
 
-        public bool Muted => false;
-        public string ReadyState => _readyState;
+        /// <summary>True while Windows does not let the desktop be captured (locked, an administrator's prompt, a change of the display mode).</summary>
+        public bool Muted => _muted;
+        public string ReadyState => Volatile.Read(ref _ended) == 0 ? "live" : "ended";
 
         public string ContentHint
         {
@@ -49,10 +51,14 @@ namespace SpawnDev.MultiMedia.Windows
         }
 
         public event Action? OnEnded;
-        // Desktop capture has no mute signal: these never fire.
-        public event Action? OnMute { add { } remove { } }
-        public event Action? OnUnmute { add { } remove { } }
+        /// <summary>The desktop was taken away. Raised on the capture thread.</summary>
+        public event Action? OnMute;
+        /// <summary>The desktop is back, the next picture follows. Raised on the capture thread.</summary>
+        public event Action? OnUnmute;
         public event Action<VideoFrame>? OnFrame;
+
+        /// <summary>Test hook: while it says true, the desktop counts as taken away.</summary>
+        internal Func<bool>? DesktopAway;
 
         private WindowsDisplayTrack(string label)
         {
@@ -86,6 +92,7 @@ namespace SpawnDev.MultiMedia.Windows
         /// <summary>Opens the primary monitor, on whichever adapter it hangs: a PC with two graphics chips has its monitor often at the one that is not the default, and only a device of that adapter may duplicate it.</summary>
         private unsafe void Open()
         {
+            if (DesktopAway?.Invoke() == true) throw new InvalidOperationException("Test: the desktop is away.");
             var iid = DXGI.IID_IDXGIFactory;
             MF.ThrowOnFailure(DXGI.CreateDXGIFactory1(ref iid, out var factory));
             IDXGIAdapter? adapter = null; IDXGIOutput? output = null;
@@ -133,22 +140,38 @@ namespace SpawnDev.MultiMedia.Windows
 
         private void CaptureLoop()
         {
-            bool sent = false;
+            bool sent = false; int wait = 0;
             try
             {
-                while (_capturing && _duplication != null)
+                while (_capturing)
                 {
-                    // Acquire next frame with 100ms timeout
-                    var hr = _duplication.AcquireNextFrame(100, out var frameInfo, out var resourcePtr);
+                    if (_duplication == null)
+                    {
+                        // Once more from the start, monitor and adapter too: either can be another one now. At once, then with longer waits up to a second, for as long as the screen is locked.
+                        if (wait > 0 && _stopping.Wait(wait)) break;
+                        wait = Math.Min(1000, wait * 2 + 50);
+                        try { Open(); sent = false; } catch (Exception) { ReleaseDesktop(); }
+                        continue;
+                    }
 
-                    if (hr == unchecked((int)0x887A0027)) // DXGI_ERROR_WAIT_TIMEOUT
+                    // Acquire next frame with 100ms timeout
+                    DXGI_OUTDUPL_FRAME_INFO frameInfo = default; IntPtr resourcePtr = IntPtr.Zero;
+                    var hr = DesktopAway?.Invoke() == true ? DXGI.DXGI_ERROR_ACCESS_LOST : _duplication.AcquireNextFrame(100, out frameInfo, out resourcePtr);
+
+                    if (hr == DXGI.DXGI_ERROR_WAIT_TIMEOUT)
                         continue;
 
                     if (hr < 0)
                     {
-                        // Access lost (display mode change, etc.) - could try to recreate
-                        break;
+                        // Mostly DXGI_ERROR_ACCESS_LOST: this duplication gives nothing any more, a new one will when the desktop is back
+                        ReleaseDesktop();
+                        if (!_muted) { _muted = true; OnMute?.Invoke(); }
+                        continue;
                     }
+
+                    // A picture, and not only a duplication: one that is opened while the desktop changes can be lost again before it gives any
+                    wait = 0;
+                    if (_muted) { _muted = false; OnUnmute?.Invoke(); }
 
                     try
                     {
@@ -227,14 +250,15 @@ namespace SpawnDev.MultiMedia.Windows
             }
             finally
             {
-                if (_readyState == "live")
-                {
-                    _readyState = "ended";
-                    OnEnded?.Invoke();
-                }
-                if (_releaseOnLoopExit)
-                    ReleaseResources();
+                // The loop lets go what it used, however it ends: nobody else can do it while it may still be in a call
+                ReleaseDesktop();
+                End();
             }
+        }
+
+        private void End()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) == 0) OnEnded?.Invoke();
         }
 
         public MediaTrackSettings GetSettings()
@@ -258,10 +282,9 @@ namespace SpawnDev.MultiMedia.Windows
 
         public void Stop()
         {
-            if (_readyState == "ended") return;
             _capturing = false;
-            _readyState = "ended";
-            OnEnded?.Invoke();
+            _stopping.Set();
+            End();
         }
 
         public IMediaStreamTrack Clone()
@@ -278,27 +301,22 @@ namespace SpawnDev.MultiMedia.Windows
             _disposed = true;
 
             _capturing = false;
+            _stopping.Set();
             // Disposed from inside an OnFrame handler (OnFrame is raised on the capture thread; an awaiter's
             // continuation runs inline there): joining our own thread only times out, and releasing the
             // duplication / D3D objects here pulls them out from under the capture loop still on this stack. Same bug as
-            // WindowsVideoTrack (Internal CLR error 0x80131506, 2026-09-23). The loop releases them on exit.
-            if (_captureThread != null && Thread.CurrentThread == _captureThread)
-            {
-                _releaseOnLoopExit = true;
-                return;
-            }
-            _captureThread?.Join(2000);
-            ReleaseResources();
+            // WindowsVideoTrack (Internal CLR error 0x80131506, 2026-09-23). The loop releases them on exit, and so it does
+            // when it does not end within the two seconds.
+            if (_captureThread == null) ReleaseDesktop();
+            else if (Thread.CurrentThread != _captureThread) { _captureThread.Join(2000); End(); }
         }
 
         /// <summary>
-        /// Releases the native capture objects. Idempotent (each field is nulled). Never called while the
-        /// capture loop can still touch them: from Dispose after the loop has been joined, or by the loop
-        /// itself on exit when Dispose ran on the capture thread.
+        /// Releases the native capture objects. Idempotent (each field is nulled). Only for the capture thread, and for
+        /// <see cref="Dispose"/> when there is none.
         /// </summary>
-        private void ReleaseResources()
+        private void ReleaseDesktop()
         {
-
             if (_duplication != null)
             {
                 Com.Release(_duplication);
@@ -321,12 +339,6 @@ namespace SpawnDev.MultiMedia.Windows
             {
                 Marshal.Release(_d3dDevice);
                 _d3dDevice = IntPtr.Zero;
-            }
-
-            if (_readyState == "live")
-            {
-                _readyState = "ended";
-                OnEnded?.Invoke();
             }
         }
     }
