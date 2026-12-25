@@ -23,7 +23,6 @@ namespace SpawnDev.MultiMedia.Windows
         public static void Release(object? value)
         {
             if (value is ComObject generated) generated.FinalRelease();
-            else if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value);      // what is not converted yet: WASAPI, DXGI, DirectShow
         }
 
         /// <summary>Makes an object of the class <paramref name="clsid"/>.</summary>

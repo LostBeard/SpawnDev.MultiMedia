@@ -67,124 +67,9 @@ namespace SpawnDev.MultiMedia.Windows
         internal static WindowsDisplayTrack Create(MediaTrackConstraints? constraints)
         {
             var track = new WindowsDisplayTrack("Screen Capture");
-
-            // Create D3D11 device
-            int hr = DXGI.D3D11CreateDevice(
-                IntPtr.Zero,
-                DXGI.D3D_DRIVER_TYPE_HARDWARE,
-                IntPtr.Zero,
-                DXGI.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                IntPtr.Zero,
-                0,
-                DXGI.D3D11_SDK_VERSION,
-                out track._d3dDevice,
-                out _,
-                out track._d3dContext);
-            MF.ThrowOnFailure(hr);
-
-            try
-            {
-                // Navigate: D3D11 Device -> DXGI Device -> DXGI Adapter -> DXGI Output -> DXGI Output1
-                var dxgiDeviceIid = DXGI.IID_IDXGIDevice;
-                hr = Marshal.QueryInterface(track._d3dDevice, in dxgiDeviceIid, out var dxgiDevicePtr);
-                MF.ThrowOnFailure(hr);
-
-                var dxgiDevice = (IDXGIDevice)Marshal.GetObjectForIUnknown(dxgiDevicePtr);
-                Marshal.Release(dxgiDevicePtr);
-
-                try
-                {
-                    hr = dxgiDevice.GetAdapter(out var adapterObj);
-                    MF.ThrowOnFailure(hr);
-
-                    var adapter = (IDXGIAdapter)adapterObj;
-                    try
-                    {
-                        // Get the first output (primary monitor)
-                        hr = adapter.EnumOutputs(0, out var outputObj);
-                        MF.ThrowOnFailure(hr);
-
-                        var output = (IDXGIOutput)outputObj;
-                        try
-                        {
-                            // Get output description for dimensions
-                            output.GetDesc(out var outputDesc);
-                            track.Width = outputDesc.DesktopCoordinates.Width;
-                            track.Height = outputDesc.DesktopCoordinates.Height;
-                            track.Label = $"Screen: {outputDesc.DeviceName.TrimEnd('\0')}";
-
-                            // QI to IDXGIOutput1 for DuplicateOutput
-                            var output1Iid = DXGI.IID_IDXGIOutput1;
-                            var outputPtr = Marshal.GetIUnknownForObject(outputObj);
-                            try
-                            {
-                                hr = Marshal.QueryInterface(outputPtr, in output1Iid, out var output1Ptr);
-                                MF.ThrowOnFailure(hr);
-
-                                var output1 = (IDXGIOutput1)Marshal.GetObjectForIUnknown(output1Ptr);
-                                Marshal.Release(output1Ptr);
-
-                                try
-                                {
-                                    // DuplicateOutput needs the D3D11 device as IUnknown.
-                                    // Use raw vtable call to avoid managed COM interop issues
-                                    // with IntPtr-based D3D11 devices.
-                                    hr = DuplicateOutputRaw(output1Ptr, track._d3dDevice, out var duplPtr);
-                                    MF.ThrowOnFailure(hr);
-
-                                    track._duplication = (IDXGIOutputDuplication)Marshal.GetObjectForIUnknown(duplPtr);
-                                    Marshal.Release(duplPtr);
-
-                                    // Read actual duplication desc
-                                    track._duplication.GetDesc(out var duplDesc);
-                                    track.Width = (int)duplDesc.ModeDesc.Width;
-                                    track.Height = (int)duplDesc.ModeDesc.Height;
-                                    if (duplDesc.ModeDesc.RefreshRate.Denominator > 0)
-                                        track.FrameRate = (double)duplDesc.ModeDesc.RefreshRate.Numerator / duplDesc.ModeDesc.RefreshRate.Denominator;
-                                    else
-                                        track.FrameRate = 60;
-                                }
-                                finally
-                                {
-                                    Marshal.ReleaseComObject(output1);
-                                }
-                            }
-                            finally
-                            {
-                                Marshal.Release(outputPtr);
-                            }
-                        }
-                        finally
-                        {
-                            Marshal.ReleaseComObject(output);
-                        }
-                    }
-                    finally
-                    {
-                        Marshal.ReleaseComObject(adapter);
-                    }
-                }
-                finally
-                {
-                    Marshal.ReleaseComObject(dxgiDevice);
-                }
-            }
-            catch
-            {
-                // Cleanup on failure
-                if (track._d3dContext != IntPtr.Zero) Marshal.Release(track._d3dContext);
-                if (track._d3dDevice != IntPtr.Zero) Marshal.Release(track._d3dDevice);
-                throw;
-            }
-
-            // Create staging texture for CPU readback
-            hr = D3D11.CreateStagingTexture2D(
-                track._d3dDevice,
-                (uint)track.Width,
-                (uint)track.Height,
-                DXGI.DXGI_FORMAT_B8G8R8A8_UNORM,
-                out track._stagingTexture);
-            MF.ThrowOnFailure(hr);
+            // What exists already is let go when a later step fails
+            try { track.Open(); }
+            catch { track.Dispose(); throw; }
 
             // Start capture thread
             track._capturing = true;
@@ -198,14 +83,63 @@ namespace SpawnDev.MultiMedia.Windows
             return track;
         }
 
+        /// <summary>Opens the primary monitor, on whichever adapter it hangs: a PC with two graphics chips has its monitor often at the one that is not the default, and only a device of that adapter may duplicate it.</summary>
+        private unsafe void Open()
+        {
+            var iid = DXGI.IID_IDXGIFactory;
+            MF.ThrowOnFailure(DXGI.CreateDXGIFactory1(ref iid, out var factory));
+            IDXGIAdapter? adapter = null; IDXGIOutput? output = null;
+            try
+            {
+                for (uint a = 0; factory.EnumAdapters(a, out var nextAdapter) >= 0 && nextAdapter != null; a++)
+                {
+                    bool keepAdapter = false, primary = false;
+                    for (uint o = 0; !primary && nextAdapter.EnumOutputs(o, out var nextOutput) >= 0 && nextOutput != null; o++)
+                    {
+                        // the primary monitor is the one at (0, 0); any other that shows a part of the desktop will do until it is found
+                        bool attached = nextOutput.GetDesc(out var d) >= 0 && d.AttachedToDesktop != 0; primary = attached && d.DesktopCoordinates.Left == 0 && d.DesktopCoordinates.Top == 0;
+                        if (!attached || (output != null && !primary)) { Com.Release(nextOutput); continue; }
+                        Com.Release(output); output = nextOutput; Label = $"Screen: {new string(d.DeviceName)}"; keepAdapter = true;
+                    }
+                    if (keepAdapter) { Com.Release(adapter); adapter = nextAdapter; } else Com.Release(nextAdapter);
+                    if (primary) break;
+                }
+                if (adapter == null || output == null) throw new InvalidOperationException("No monitor shows the desktop. In a session without one (a service, a closed remote session) there is nothing to capture.");
+
+                var adapterPointer = Com.Pointer(adapter);
+                try
+                {
+                    MF.ThrowOnFailure(DXGI.D3D11CreateDevice(adapterPointer, DXGI.D3D_DRIVER_TYPE_UNKNOWN, IntPtr.Zero, DXGI.D3D11_CREATE_DEVICE_BGRA_SUPPORT, IntPtr.Zero, 0, DXGI.D3D11_SDK_VERSION, out _d3dDevice, out _, out _d3dContext));
+                }
+                finally { Marshal.Release(adapterPointer); }
+
+                MF.ThrowOnFailure(((IDXGIOutput1)output).DuplicateOutput(_d3dDevice, out var duplication));
+                _duplication = duplication;
+                duplication.GetDesc(out var desc);
+                Width = (int)desc.ModeDesc.Width;
+                Height = (int)desc.ModeDesc.Height;
+                FrameRate = desc.ModeDesc.RefreshRate.Denominator > 0 ? (double)desc.ModeDesc.RefreshRate.Numerator / desc.ModeDesc.RefreshRate.Denominator : 60;
+            }
+            finally
+            {
+                Com.Release(output);
+                Com.Release(adapter);
+                Com.Release(factory);
+            }
+
+            // Staging texture for CPU readback
+            MF.ThrowOnFailure(D3D11.CreateStagingTexture2D(_d3dDevice, (uint)Width, (uint)Height, DXGI.DXGI_FORMAT_B8G8R8A8_UNORM, out _stagingTexture));
+        }
+
         private void CaptureLoop()
         {
+            bool sent = false;
             try
             {
                 while (_capturing && _duplication != null)
                 {
                     // Acquire next frame with 100ms timeout
-                    var hr = _duplication.AcquireNextFrame(100, out var frameInfo, out var resourceObj);
+                    var hr = _duplication.AcquireNextFrame(100, out var frameInfo, out var resourcePtr);
 
                     if (hr == unchecked((int)0x887A0027)) // DXGI_ERROR_WAIT_TIMEOUT
                         continue;
@@ -218,13 +152,11 @@ namespace SpawnDev.MultiMedia.Windows
 
                     try
                     {
-                        // Only process if there's a new frame and we have listeners
-                        if (frameInfo.LastPresentTime > 0 && _enabled && OnFrame != null)
+                        // Only when the picture changed (0: only the mouse moved), and somebody listens. The first one is sent as it is: a desktop where nothing moves would give none.
+                        if ((frameInfo.LastPresentTime > 0 || !sent) && _enabled && OnFrame != null)
                         {
                             // QI to ID3D11Texture2D
                             var texIid = DXGI.IID_ID3D11Texture2D;
-                            var resourcePtr = Marshal.GetIUnknownForObject(resourceObj);
-                            try
                             {
                                 hr = Marshal.QueryInterface(resourcePtr, in texIid, out var texturePtr);
                                 if (hr >= 0)
@@ -265,6 +197,7 @@ namespace SpawnDev.MultiMedia.Windows
                                                     new ReadOnlyMemory<byte>(data),
                                                     frameInfo.LastPresentTime);
 
+                                                sent = true;
                                                 OnFrame.Invoke(frame);
                                             }
                                             finally
@@ -279,15 +212,11 @@ namespace SpawnDev.MultiMedia.Windows
                                     }
                                 }
                             }
-                            finally
-                            {
-                                Marshal.Release(resourcePtr);
-                            }
                         }
                     }
                     finally
                     {
-                        if (resourceObj != null) Marshal.ReleaseComObject(resourceObj);
+                        if (resourcePtr != IntPtr.Zero) Marshal.Release(resourcePtr);
                         _duplication.ReleaseFrame();
                     }
                 }
@@ -372,7 +301,7 @@ namespace SpawnDev.MultiMedia.Windows
 
             if (_duplication != null)
             {
-                try { Marshal.ReleaseComObject(_duplication); } catch { }
+                Com.Release(_duplication);
                 _duplication = null;
             }
 
@@ -398,24 +327,6 @@ namespace SpawnDev.MultiMedia.Windows
             {
                 _readyState = "ended";
                 OnEnded?.Invoke();
-            }
-        }
-
-        /// <summary>
-        /// Raw vtable call for IDXGIOutput1::DuplicateOutput.
-        /// Avoids managed COM interop issues when passing an IntPtr-based D3D11 device.
-        /// Vtable: IUnknown[3] + IDXGIObject[4] + IDXGIOutput[12] + IDXGIOutput1[4]
-        /// DuplicateOutput is the last method = slot 3+4+12+3 = 22.
-        /// </summary>
-        private static unsafe int DuplicateOutputRaw(IntPtr output1, IntPtr d3dDevice, out IntPtr duplication)
-        {
-            duplication = IntPtr.Zero;
-            var vtable = Marshal.ReadIntPtr(output1);
-            var duplicateOutputFn = Marshal.ReadIntPtr(vtable, 22 * IntPtr.Size);
-            fixed (IntPtr* pDupl = &duplication)
-            {
-                return ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)duplicateOutputFn)(
-                    output1, d3dDevice, pDupl);
             }
         }
     }

@@ -179,12 +179,10 @@ namespace SpawnDev.MultiMedia.Demo.Shared.UnitTests
             {
                 stream = await MediaDevices.GetDisplayMedia(new MediaStreamConstraints { Video = true });
             }
-            catch (Exception ex) when (ex.InnerException is ArgumentException || ex is ArgumentException)
+            catch (MediaDeviceException ex) when (ex.InnerException is InvalidOperationException)
             {
-                // DXGI Desktop Duplication requires a console session with an active desktop.
-                // Fails in headless, RDP, or service contexts. Skip gracefully.
-                Console.WriteLine($"ScreenCapture skipped: {ex.Message}");
-                return;
+                // Only this: no monitor shows a desktop here. Until 2.6.3 an ArgumentException was let pass as well, and that was the capture itself: it had never worked.
+                throw new UnsupportedTestException(ex.Message);
             }
             using var _ = stream;
             var tracks = stream.GetVideoTracks();
@@ -205,7 +203,7 @@ namespace SpawnDev.MultiMedia.Demo.Shared.UnitTests
             int frameCount = 0;
             videoTrack.OnFrame += frame =>
             {
-                if (Interlocked.Increment(ref frameCount) == 2)
+                if (Interlocked.Increment(ref frameCount) == 1)
                     frameReceived.TrySetResult(frame);
             };
 
@@ -224,12 +222,17 @@ namespace SpawnDev.MultiMedia.Demo.Shared.UnitTests
             // Verify non-zero data (real screen content)
             var span = f.Data.Span;
             int nonZero = 0;
-            for (int i = 0; i < Math.Min(span.Length, 10000); i++)
+            for (int i = 0; i < span.Length; i += 397)
                 if (span[i] != 0) nonZero++;
             if (nonZero == 0)
                 throw new Exception("Screen frame data is all zeros");
 
-            Console.WriteLine($"Screen capture: {f.Width}x{f.Height} {f.Format}, {f.Data.Length} bytes, {nonZero}/10000 non-zero sample");
+            // While nothing changes on the screen there is no new picture for a while. That is no end.
+            await Task.Delay(1500);
+            if (track.ReadyState != "live") throw new Exception($"the capture is '{track.ReadyState}' after a second and a half");
+            if (f.Width != track.GetSettings().Width || f.Height != track.GetSettings().Height) throw new Exception($"the picture is {f.Width}x{f.Height}, the track says {track.GetSettings().Width}x{track.GetSettings().Height}");
+
+            Console.WriteLine($"Screen capture: {f.Width}x{f.Height} {f.Format}, {f.Data.Length} bytes, {nonZero} of {f.Data.Length / 397} samples not zero, {frameCount} pictures");
         }
 
         /// <summary>
@@ -245,10 +248,10 @@ namespace SpawnDev.MultiMedia.Demo.Shared.UnitTests
             {
                 stream = await MediaDevices.GetDisplayMedia(new MediaStreamConstraints { Video = true });
             }
-            catch (Exception ex) when (ex.InnerException is ArgumentException || ex is ArgumentException)
+            catch (MediaDeviceException ex) when (ex.InnerException is InvalidOperationException)
             {
-                Console.WriteLine($"ScreenCapture skipped: {ex.Message}");
-                return;
+                // Only this: no monitor shows a desktop here. Until 2.6.3 an ArgumentException was let pass as well, and that was the capture itself: it had never worked.
+                throw new UnsupportedTestException(ex.Message);
             }
             using var _ = stream;
             var track = stream.GetVideoTracks()[0];

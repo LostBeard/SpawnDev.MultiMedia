@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SpawnDev.MultiMedia.Windows
 {
@@ -6,10 +7,13 @@ namespace SpawnDev.MultiMedia.Windows
     /// DXGI + D3D11 COM interop for Desktop Duplication screen capture.
     /// Zero external NuGet dependencies - pure P/Invoke.
     /// </summary>
-    internal static class DXGI
+    internal static partial class DXGI
     {
-        [DllImport("d3d11.dll", PreserveSig = true)]
-        public static extern int D3D11CreateDevice(
+        [LibraryImport("dxgi.dll")]
+        public static partial int CreateDXGIFactory1(ref Guid riid, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDXGIFactory>))] out IDXGIFactory ppFactory);
+
+        [LibraryImport("d3d11.dll")]
+        public static partial int D3D11CreateDevice(
             IntPtr pAdapter,
             int DriverType,
             IntPtr Software,
@@ -22,7 +26,7 @@ namespace SpawnDev.MultiMedia.Windows
             out IntPtr ppImmediateContext);
 
         // D3D constants
-        public const int D3D_DRIVER_TYPE_HARDWARE = 1;
+        public const int D3D_DRIVER_TYPE_UNKNOWN = 0;      // the one to ask for with an adapter of one's own choice
         public const uint D3D11_SDK_VERSION = 7;
         public const uint D3D11_CREATE_DEVICE_BGRA_SUPPORT = 0x20;
 
@@ -39,16 +43,15 @@ namespace SpawnDev.MultiMedia.Windows
         public const uint DXGI_FORMAT_B8G8R8A8_UNORM = 87;
 
         // IIDs
-        public static readonly Guid IID_IDXGIDevice = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
-        public static readonly Guid IID_IDXGIOutput1 = new("00cddea8-939b-4b83-a340-a685226666cc");
+        public static readonly Guid IID_IDXGIFactory = new("7b7166ec-21c7-44ae-b21a-c9ae321ae369");
         public static readonly Guid IID_ID3D11Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct DXGI_OUTPUT_DESC
+    internal unsafe struct DXGI_OUTPUT_DESC
     {
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-        public string DeviceName;
+        /// <summary>WCHAR[32]: 64 bytes.</summary>
+        public fixed char DeviceName[32];
         public RECT DesktopCoordinates;
         public int AttachedToDesktop;
         public int Rotation;
@@ -97,19 +100,16 @@ namespace SpawnDev.MultiMedia.Windows
         public uint AccumulatedFrames;
         public int RectsCoalesced;
         public int ProtectedContentMaskedOut;
-        public DXGI_OUTDUPL_POINTER_SHAPE_INFO PointerShapeInfo;
+        public DXGI_OUTDUPL_POINTER_POSITION PointerPosition;
         public uint TotalMetadataBufferSize;
         public uint PointerShapeBufferSize;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct DXGI_OUTDUPL_POINTER_SHAPE_INFO
+    internal struct DXGI_OUTDUPL_POINTER_POSITION
     {
-        public uint Type;
-        public uint Width;
-        public uint Height;
-        public uint Pitch;
-        public POINT HotSpot;
+        public POINT Position;
+        public int Visible;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -148,96 +148,69 @@ namespace SpawnDev.MultiMedia.Windows
         public uint DepthPitch;
     }
 
-    // COM interfaces - minimal vtable wrappers for Desktop Duplication
+    // The order of the functions is the interface, those of the interface it extends come first, and every one of them that can fail says so by its return value ([PreserveSig]).
 
-    [ComImport, Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IDXGIDevice
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper), Guid("aec22fb8-76f3-4639-9be0-28eb43a67a2e")]
+    internal partial interface IDXGIObject
     {
-        // IDXGIObject
-        int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-        int SetPrivateDataInterface(ref Guid Name, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-        int GetParent(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppParent);
-
-        // IDXGIDevice
-        int GetAdapter([MarshalAs(UnmanagedType.IUnknown)] out object pAdapter);
+        [PreserveSig] int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
+        [PreserveSig] int SetPrivateDataInterface(ref Guid Name, IntPtr pUnknown);
+        [PreserveSig] int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
+        [PreserveSig] int GetParent(ref Guid riid, out IntPtr ppParent);
     }
 
-    [ComImport, Guid("2411e7e1-12ac-4ccf-bd14-9798e8534dc0"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IDXGIAdapter
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper), Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369")]
+    internal partial interface IDXGIFactory : IDXGIObject
     {
-        // IDXGIObject
-        int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-        int SetPrivateDataInterface(ref Guid Name, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-        int GetParent(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppParent);
-
-        // IDXGIAdapter
-        int EnumOutputs(uint Output, [MarshalAs(UnmanagedType.IUnknown)] out object ppOutput);
+        /// <summary>DXGI_ERROR_NOT_FOUND after the last one.</summary>
+        [PreserveSig] int EnumAdapters(uint Adapter, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDXGIAdapter>))] out IDXGIAdapter? ppAdapter);
     }
 
-    [ComImport, Guid("ae02eedb-c735-4690-8d52-5a8dc20213aa"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IDXGIOutput
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper), Guid("2411e7e1-12ac-4ccf-bd14-9798e8534dc0")]
+    internal partial interface IDXGIAdapter : IDXGIObject
     {
-        // IDXGIObject
-        int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-        int SetPrivateDataInterface(ref Guid Name, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-        int GetParent(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppParent);
-
-        // IDXGIOutput
-        int GetDesc(out DXGI_OUTPUT_DESC pDesc);
+        /// <summary>DXGI_ERROR_NOT_FOUND after the last one.</summary>
+        [PreserveSig] int EnumOutputs(uint Output, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDXGIOutput>))] out IDXGIOutput? ppOutput);
     }
 
-    [ComImport, Guid("00cddea8-939b-4b83-a340-a685226666cc"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IDXGIOutput1
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper), Guid("ae02eedb-c735-4690-8d52-5a8dc20213aa")]
+    internal partial interface IDXGIOutput : IDXGIObject
     {
-        // IDXGIObject
-        int SetPrivateData(ref Guid Name, uint DataSize, IntPtr pData);
-        int SetPrivateDataInterface(ref Guid Name, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        int GetPrivateData(ref Guid Name, ref uint pDataSize, IntPtr pData);
-        int GetParent(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppParent);
-
-        // IDXGIOutput
-        int GetDesc(out DXGI_OUTPUT_DESC pDesc);
-        int GetDisplayModeList(uint EnumFormat, uint Flags, ref uint pNumModes, IntPtr pDesc);
-        int FindClosestMatchingMode(IntPtr pModeToMatch, IntPtr pClosestMatch, [MarshalAs(UnmanagedType.IUnknown)] object pConcernedDevice);
-        int WaitForVBlank();
-        int TakeOwnership([MarshalAs(UnmanagedType.IUnknown)] object pDevice, int Exclusive);
-        void ReleaseOwnership();
-        int GetGammaControlCapabilities(IntPtr pGammaCaps);
-        int SetGammaControl(IntPtr pArray);
-        int GetGammaControl(IntPtr pArray);
-        int SetDisplaySurface([MarshalAs(UnmanagedType.IUnknown)] object pScanoutSurface);
-        int GetDisplaySurfaceData([MarshalAs(UnmanagedType.IUnknown)] object pDestination);
-        int GetFrameStatistics(IntPtr pStats);
-
-        // IDXGIOutput1
-        int GetDisplayModeList1(uint EnumFormat, uint Flags, ref uint pNumModes, IntPtr pDesc);
-        int FindClosestMatchingMode1(IntPtr pModeToMatch, IntPtr pClosestMatch, [MarshalAs(UnmanagedType.IUnknown)] object pConcernedDevice);
-        int GetDisplaySurfaceData1([MarshalAs(UnmanagedType.IUnknown)] object pDestination);
-        int DuplicateOutput(
-            [MarshalAs(UnmanagedType.IUnknown)] object pDevice,
-            [MarshalAs(UnmanagedType.IUnknown)] out object ppOutputDuplication);
+        [PreserveSig] int GetDesc(out DXGI_OUTPUT_DESC pDesc);
+        [PreserveSig] int GetDisplayModeList(uint EnumFormat, uint Flags, ref uint pNumModes, IntPtr pDesc);
+        [PreserveSig] int FindClosestMatchingMode(IntPtr pModeToMatch, IntPtr pClosestMatch, IntPtr pConcernedDevice);
+        [PreserveSig] int WaitForVBlank();
+        [PreserveSig] int TakeOwnership(IntPtr pDevice, int Exclusive);
+        [PreserveSig] void ReleaseOwnership();
+        [PreserveSig] int GetGammaControlCapabilities(IntPtr pGammaCaps);
+        [PreserveSig] int SetGammaControl(IntPtr pArray);
+        [PreserveSig] int GetGammaControl(IntPtr pArray);
+        [PreserveSig] int SetDisplaySurface(IntPtr pScanoutSurface);
+        [PreserveSig] int GetDisplaySurfaceData(IntPtr pDestination);
+        [PreserveSig] int GetFrameStatistics(IntPtr pStats);
     }
 
-    [ComImport, Guid("191cfac3-a341-470d-b26e-a864f428319c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IDXGIOutputDuplication
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper), Guid("00cddea8-939b-4b83-a340-a685226666cc")]
+    internal partial interface IDXGIOutput1 : IDXGIOutput
     {
-        void GetDesc(out DXGI_OUTDUPL_DESC pDesc);
+        [PreserveSig] int GetDisplayModeList1(uint EnumFormat, uint Flags, ref uint pNumModes, IntPtr pDesc);
+        [PreserveSig] int FindClosestMatchingMode1(IntPtr pModeToMatch, IntPtr pClosestMatch, IntPtr pConcernedDevice);
+        [PreserveSig] int GetDisplaySurfaceData1(IntPtr pDestination);
+        /// <summary><paramref name="pDevice"/> has to be a device of the adapter this output belongs to.</summary>
+        [PreserveSig] int DuplicateOutput(IntPtr pDevice, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDXGIOutputDuplication>))] out IDXGIOutputDuplication ppOutputDuplication);
+    }
 
-        int AcquireNextFrame(
-            uint TimeoutInMilliseconds,
-            out DXGI_OUTDUPL_FRAME_INFO pFrameInfo,
-            [MarshalAs(UnmanagedType.IUnknown)] out object ppDesktopResource);
-
-        int GetFrameDirtyRects(uint DirtyRectsBufferSize, IntPtr pDirtyRectsBuffer, out uint pDirtyRectsBufferSizeRequired);
-        int GetFrameMoveRects(uint MoveRectsBufferSize, IntPtr pMoveRectBuffer, out uint pMoveRectsBufferSizeRequired);
-        int GetFramePointerShape(uint PointerShapeBufferSize, IntPtr pPointerShapeBuffer, out uint pPointerShapeBufferSizeRequired, IntPtr pPointerShapeInfo);
-        int MapDesktopSurface(out D3D11_MAPPED_SUBRESOURCE pLockedRect);
-        int UnMapDesktopSurface();
-
-        int ReleaseFrame();
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper), Guid("191cfac3-a341-470d-b26e-a864f428319c")]
+    internal partial interface IDXGIOutputDuplication : IDXGIObject
+    {
+        [PreserveSig] void GetDesc(out DXGI_OUTDUPL_DESC pDesc);
+        [PreserveSig] int AcquireNextFrame(uint TimeoutInMilliseconds, out DXGI_OUTDUPL_FRAME_INFO pFrameInfo, out IntPtr ppDesktopResource);
+        [PreserveSig] int GetFrameDirtyRects(uint DirtyRectsBufferSize, IntPtr pDirtyRectsBuffer, out uint pDirtyRectsBufferSizeRequired);
+        [PreserveSig] int GetFrameMoveRects(uint MoveRectsBufferSize, IntPtr pMoveRectBuffer, out uint pMoveRectsBufferSizeRequired);
+        [PreserveSig] int GetFramePointerShape(uint PointerShapeBufferSize, IntPtr pPointerShapeBuffer, out uint pPointerShapeBufferSizeRequired, IntPtr pPointerShapeInfo);
+        [PreserveSig] int MapDesktopSurface(out D3D11_MAPPED_SUBRESOURCE pLockedRect);
+        [PreserveSig] int UnMapDesktopSurface();
+        [PreserveSig] int ReleaseFrame();
     }
 
     /// <summary>

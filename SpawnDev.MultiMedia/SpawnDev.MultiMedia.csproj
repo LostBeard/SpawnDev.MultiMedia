@@ -23,10 +23,10 @@
 		<NoPackageAnalysis>true</NoPackageAnalysis>
 		<EnableDefaultCompileItems>true</EnableDefaultCompileItems>
 		<IsPackable>true</IsPackable>
-		<!-- An app may leave out what it does not use. Not IsAotCompatible yet: the Windows part uses built-in COM, which Native AOT has not (Plans/PLAN-trim-aot.md). The analyzers are on, so that nothing new is added. -->
 		<IsTrimmable>true</IsTrimmable>
-		<EnableAotAnalyzer>true</EnableAotAnalyzer>
-		<EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+		<IsAotCompatible>true</IsAotCompatible>
+		<!-- what a trimmed app would lose without a word ends the build -->
+		<WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2046;IL2050;IL2055;IL2057;IL2059;IL2060;IL2062;IL2063;IL2065;IL2067;IL2068;IL2070;IL2072;IL2073;IL2075;IL2077;IL2080;IL2087;IL2090;IL2091;IL2095;IL2111;IL3050;IL3051;IL3056</WarningsAsErrors>
 		<LangVersion>latest</LangVersion>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<NoWarn>$(NoWarn);CS1591</NoWarn>
