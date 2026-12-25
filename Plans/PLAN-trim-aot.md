@@ -31,7 +31,6 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 
 ### Found on the way, still open
 - OBS Virtual Camera: its pin is not marked as a capture pin, so it was refused (E_INVALIDARG). Any video pin is tried now. While OBS is not running the grabber is still not connected, and opening it says so; with OBS running it is not tried.
-- The DirectShow loop asks for the current picture at twice the frame rate and hands every picture out about twice (Twitch camera: 95 a second).
 - Screen capture ends when Windows takes the desktop away (a change of the display mode, the secure desktop): it is not opened again.
 
 ## Not done

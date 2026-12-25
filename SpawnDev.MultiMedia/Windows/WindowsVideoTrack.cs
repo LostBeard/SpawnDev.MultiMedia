@@ -63,6 +63,7 @@ namespace SpawnDev.MultiMedia.Windows
 
         private VideoPixelFormat _outputFormat = VideoPixelFormat.BGRA;
         private int _stride;
+        private GrabbedPictures? _pictures;      // the grabber holds it by a COM reference; this one is ours
 
         private WindowsVideoTrack(string label)
         {
@@ -264,6 +265,7 @@ namespace SpawnDev.MultiMedia.Windows
                         var vih = Marshal.PtrToStructure<VIDEOINFOHEADER>(connectedMt.formatPtr);
                         track.Width = vih.bmiHeader.biWidth;
                         track.Height = Math.Abs(vih.bmiHeader.biHeight);
+                        track._stride = RowsOf(vih.bmiHeader);
                         if (vih.AvgTimePerFrame > 0)
                             track.FrameRate = 10_000_000.0 / vih.AvgTimePerFrame;
                     }
@@ -273,6 +275,7 @@ namespace SpawnDev.MultiMedia.Windows
                         var bmi = Marshal.PtrToStructure<BITMAPINFOHEADER>(connectedMt.formatPtr + 72);
                         track.Width = bmi.biWidth;
                         track.Height = Math.Abs(bmi.biHeight);
+                        track._stride = RowsOf(bmi);
                     }
                 }
                 finally
@@ -298,10 +301,14 @@ namespace SpawnDev.MultiMedia.Windows
                 track._outputFormat = VideoPixelFormat.NV12;
             }
 
-            // Step 9: Enable buffered sampling and configure callback
-            // SetBufferSamples AFTER RenderStream (graph must be connected first)
-            grabber.SetBufferSamples(true);
+            // Step 9: the grabber calls for every picture, once
+            var pictures = new GrabbedPictures();
+            track._pictures = pictures;
+            grabber.SetBufferSamples(false);
             grabber.SetOneShot(false);
+            var callback = GrabbedPictures.Pointer(pictures);
+            try { MF.ThrowOnFailure(grabber.SetCallback(callback, 1)); }      // 1: BufferCB
+            finally { Marshal.Release(callback); }
 
             // Step 10: Start the capture graph and wait for Running state
             var mc = (IDShowMediaControl)graph;
@@ -312,8 +319,8 @@ namespace SpawnDev.MultiMedia.Windows
 
             track._capturing = true;
 
-            // Step 11: Start polling thread to read buffered samples
-            track._captureThread = new Thread(() => track.DirectShowCaptureLoop(grabber))
+            // Step 11: hand them out on a thread of our own: a handler may dispose the track, and the graph cannot be stopped from its own thread
+            track._captureThread = new Thread(() => track.DirectShowCaptureLoop(pictures))
             {
                 IsBackground = true,
                 Name = $"DShow_Capture_{label}",
@@ -323,50 +330,23 @@ namespace SpawnDev.MultiMedia.Windows
             return track;
         }
 
-        /// <summary>
-        /// Polling loop for DirectShow capture. Reads buffered samples from the SampleGrabber.
-        /// Used instead of ISampleGrabberCB callback which has COM marshaling issues in .NET.
-        /// </summary>
-        private void DirectShowCaptureLoop(ISampleGrabber grabber)
+        /// <summary>How the rows of a DirectShow picture lie: RGB rows are padded to four bytes, and a positive height means that the last row comes first. YUV pictures have neither.</summary>
+        private static int RowsOf(in BITMAPINFOHEADER bmi)
         {
-            int targetIntervalMs = FrameRate > 0 ? (int)(1000.0 / FrameRate / 2) : 8; // Poll at 2x frame rate
-            if (targetIntervalMs < 1) targetIntervalMs = 1;
-            if (targetIntervalMs > 33) targetIntervalMs = 33;
+            if (bmi.biCompression != 0 || bmi.biBitCount is not (24 or 32)) return 0;
+            int stride = (bmi.biWidth * bmi.biBitCount + 31) / 32 * 4; return bmi.biHeight > 0 ? -stride : stride;
+        }
 
+        /// <summary>Hands out what the grabber was given. A picture that comes while a handler is still busy with the one before takes the place of one that waits: a camera is not worth a queue.</summary>
+        private void DirectShowCaptureLoop(GrabbedPictures pictures)
+        {
             try
             {
                 while (_capturing)
                 {
-                    Thread.Sleep(targetIntervalMs);
-
-                    // Query the current buffer size
-                    int bufferSize = 0;
-                    var hr = grabber.GetCurrentBuffer(ref bufferSize, IntPtr.Zero);
-                    if (hr < 0 || bufferSize <= 0) continue;
+                    if (!pictures.Take(100, out var data)) continue;
                     if (!_enabled || OnFrame == null) continue;
-
-                    // Allocate and read the buffer
-                    var bufferPtr = Marshal.AllocHGlobal(bufferSize);
-                    try
-                    {
-                        hr = grabber.GetCurrentBuffer(ref bufferSize, bufferPtr);
-                        if (hr >= 0 && bufferSize > 0)
-                        {
-                            var data = new byte[bufferSize];
-                            Marshal.Copy(bufferPtr, data, 0, bufferSize);
-
-                            var frame = new VideoFrame(
-                                Width, Height, _outputFormat,
-                                new ReadOnlyMemory<byte>(data),
-                                DateTimeOffset.UtcNow.Ticks);
-
-                            OnFrame.Invoke(frame);
-                        }
-                    }
-                    finally
-                    {
-                        Marshal.FreeHGlobal(bufferPtr);
-                    }
+                    OnFrame.Invoke(new VideoFrame(Width, Height, _outputFormat, new ReadOnlyMemory<byte>(CameraPicture.Pack(data, Width, Height, _outputFormat, _stride)), DateTimeOffset.UtcNow.Ticks));
                 }
             }
             catch (Exception)
@@ -423,21 +403,7 @@ namespace SpawnDev.MultiMedia.Windows
             }
         }
 
-        /// <summary>The picture's bytes without what a surface has around them: rows padded to a stride, rows below the last one, and an RGB picture that is stored from its last row up is turned over.</summary>
-        private byte[] Picture(IntPtr from, int length)
-        {
-            int row = _outputFormat switch { VideoPixelFormat.NV12 or VideoPixelFormat.I420 => Width, VideoPixelFormat.YUY2 or VideoPixelFormat.UYVY => Width * 2, VideoPixelFormat.RGB24 => Width * 3, VideoPixelFormat.BGRA or VideoPixelFormat.RGBA => Width * 4, _ => 0 };
-            bool planar = _outputFormat is VideoPixelFormat.NV12 or VideoPixelFormat.I420; int size = planar ? Width * Height * 3 / 2 : row * Height;
-            byte[] data;
-            if (row == 0 || length == size && _stride >= 0) { data = new byte[length]; Marshal.Copy(from, data, 0, length); return data; }      // as it is; MJPG is a file of any length
-            data = new byte[size]; int stride = Math.Max(row, Math.Abs(_stride));
-            if (length == size) stride = row;
-            if (_outputFormat == VideoPixelFormat.I420 || (long)stride * (planar ? Height * 3 / 2 : Height) > length) { Marshal.Copy(from, data, 0, Math.Min(size, length)); return data; }
-            int surfaceRows = planar ? Math.Max(Height, length * 2 / (3 * stride)) : Height;
-            for (int y = 0; y < Height; y++) Marshal.Copy(from + (_stride < 0 && !planar ? Height - 1 - y : y) * stride, data, y * row, row);
-            if (planar) for (int y = 0; y < Height / 2; y++) Marshal.Copy(from + (surfaceRows + y) * stride, data, (Height + y) * row, row);
-            return data;
-        }
+        private unsafe byte[] Packed(IntPtr from, int length) => CameraPicture.Pack(new ReadOnlySpan<byte>((void*)from, length), Width, Height, _outputFormat, _stride);
 
         private void CaptureLoop()
         {
@@ -477,7 +443,7 @@ namespace SpawnDev.MultiMedia.Windows
                                             {
                                                 var frame = new VideoFrame(
                                                     Width, Height, _outputFormat,
-                                                    new ReadOnlyMemory<byte>(Picture(dataPtr, dataLength)),
+                                                    new ReadOnlyMemory<byte>(Packed(dataPtr, dataLength)),
                                                     timestamp);
 
                                                 OnFrame.Invoke(frame);
@@ -619,6 +585,7 @@ namespace SpawnDev.MultiMedia.Windows
             {
                 try { sg.SetCallback(IntPtr.Zero, 1); } catch { }
             }
+            _pictures = null;
             if (_dsNullRenderer != null) { try { Com.Release(_dsNullRenderer); } catch { } _dsNullRenderer = null; }
             if (_dsGrabberComObject != null) { try { Com.Release(_dsGrabberComObject); } catch { } _dsGrabberComObject = null; }
             if (_dsSourceFilter != null) { try { Com.Release(_dsSourceFilter); } catch { } _dsSourceFilter = null; }

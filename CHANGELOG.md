@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+- Pictures from a camera that gives RGB24 have red and blue in place: Windows keeps that format as blue, green, red (found by reading the code, not seen on a camera).
+- RGB pictures from a virtual camera (DirectShow) are upright: they are stored from the last row up. Rows with padding are packed.
+- A virtual camera gives every picture once. It was asked for the current one at twice the frame rate, and most came twice.
+
 ## 2.7.0 (2026-12-24)
 
 - Screen capture (`GetDisplayMedia`) works on Windows. It had failed on every PC: `IDXGIOutputDuplication` was declared without the functions of the interface it extends. The monitor is looked for on every graphics adapter, and the first picture comes at once.

@@ -224,6 +224,39 @@ namespace SpawnDev.MultiMedia.Windows
         [PreserveSig] int SetCallback(IntPtr pCallback, int whichMethodToCallback);
     }
 
+    // ISampleGrabberCB: what the grabber calls for every sample
+    [GeneratedComInterface(Options = ComInterfaceOptions.ManagedObjectWrapper), Guid("0579154A-2B53-4994-B0D0-E773148EFF85")]
+    internal partial interface ISampleGrabberCB
+    {
+        [PreserveSig] int SampleCB(double sampleTime, IntPtr pSample);
+        [PreserveSig] int BufferCB(double sampleTime, IntPtr pBuffer, int bufferLen);
+    }
+
+    /// <summary>Takes a picture from DirectShow's streaming thread and keeps the newest one until <see cref="Take"/> fetches it.</summary>
+    [GeneratedComClass]
+    internal sealed partial class GrabbedPictures : ISampleGrabberCB
+    {
+        readonly object _gate = new(); byte[]? _newest;
+
+        /// <summary>The object as the grabber takes it, with a reference the caller has to release.</summary>
+        public static unsafe IntPtr Pointer(GrabbedPictures pictures) => (IntPtr)ComInterfaceMarshaller<ISampleGrabberCB>.ConvertToUnmanaged(pictures);
+
+        public int SampleCB(double sampleTime, IntPtr pSample) => 0;
+
+        public int BufferCB(double sampleTime, IntPtr pBuffer, int bufferLen)
+        {
+            if (pBuffer == IntPtr.Zero || bufferLen <= 0) return 0;
+            var data = new byte[bufferLen]; Marshal.Copy(pBuffer, data, 0, bufferLen);
+            lock (_gate) { _newest = data; Monitor.Pulse(_gate); }
+            return 0;
+        }
+
+        public bool Take(int milliseconds, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+        {
+            lock (_gate) { if (_newest == null) Monitor.Wait(_gate, milliseconds); (data, _newest) = (_newest, null); return data != null; }
+        }
+    }
+
     // IMediaControl is a dual interface: the four functions of IDispatch come before its own
     [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("56A868B1-0AD4-11CE-B03A-0020AF0BA770")]
     internal partial interface IDShowMediaControl

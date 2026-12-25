@@ -33,6 +33,10 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="SpawnDev.MultiMedia.Demo.Shared" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
 		<PackageReference Include="SpawnDev.SpawnJS" Version="3.0.14" />
 		<PackageReference Include="SpawnDev.ILGPU" Version="5.4.74" />
