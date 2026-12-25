@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 2.7.1 (2026-12-25)
 
 - Pictures from a camera that gives RGB24 have red and blue in place: Windows keeps that format as blue, green, red (found by reading the code, not seen on a camera).
 - RGB pictures from a virtual camera (DirectShow) are upright: they are stored from the last row up. Rows with padding are packed.
