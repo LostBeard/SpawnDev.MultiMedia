@@ -22,10 +22,16 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 - The numbers to meet, 640x360, 2,000 frames coded and decoded in turn on NV1080: 9.1 s, 8,383,371 bytes coded (SHA-256 begins 439E73514EED760C), 68 MB at most; AAC, 20 times the test track: 84 ms (B880DEC1718FB6DA).
 
 ### Where step 2 stands (lore/generated-com, 2026-12-24)
-- DONE: Media Foundation with the H.264 encoder and decoder and AAC. 30 warnings are 7. `Windows/Com.cs` holds how objects are wrapped, passed on and let go. The encoder releases its inputs.
-- Against the numbers above: every coded byte the same (439E73514EED760C, AAC B880DEC1718FB6DA), 8.8 s instead of 9.6 measured right before it, 57 MB at most instead of 68. All 184 tests right.
-- The Media Foundation CAMERA path (`WindowsVideoTrack`, `WindowsMediaDevices`) went over with it and is NOT TESTED: NV1080 has no camera. Before a release: list, open, read frames and close a camera on a PC that has one (`DemoConsole capture-stress`).
-- OPEN: WASAPI, DXGI, DirectShow (`Com.Release` still knows the built-in kind for them), then `IsAotCompatible` and a run with Native AOT, which needs the VC linker.
+- DONE: Media Foundation (H.264, AAC, the camera's source reader), WASAPI, DirectShow. No IL warning is left. `Windows/Com.cs` holds how objects are wrapped, passed on and let go.
+- Against the numbers above: every coded byte the same (439E73514EED760C, AAC B880DEC1718FB6DA), 8.8 s instead of 9.6 measured right before it, 57 MB at most instead of 68.
+- Devices beside the state before it, on NV1080: the same list, playback, microphone (Steam Streaming), and the Twitch virtual camera gives the same picture (1280x720 I420, SHA-256 begins 127B0F6205A6); opened 61 times, no growth beyond that of the old state.
+- NOT TESTED: a camera that Media Foundation opens. NV1080 has only virtual ones, and those come through DirectShow.
+- OPEN: DXGI (display capture; `Com.Release` still knows the built-in kind for it), then `IsAotCompatible` and a run with Native AOT, which needs the VC linker.
+
+### Found on the way, still open
+- Display capture fails on NV1080 in the old state too: "Value does not fall within the expected range".
+- OBS Virtual Camera: its pin is not marked as a capture pin, so it was refused (E_INVALIDARG). Any video pin is tried now. While OBS is not running the grabber is still not connected, and opening it says so; with OBS running it is not tried.
+- The DirectShow loop asks for the current picture at twice the frame rate and hands every picture out about twice (Twitch camera: 95 a second).
 
 ## Not done
 Linux part: see Docs/linux.md, not looked at for this.

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 
 namespace SpawnDev.MultiMedia.Windows
@@ -388,50 +389,35 @@ namespace SpawnDev.MultiMedia.Windows
 
             try
             {
-                var clsid = DShow.CLSID_SystemDeviceEnum;
-                var iid = typeof(ICreateDevEnum).GUID;
-                int hr = DShow.CoCreateInstance(ref clsid, IntPtr.Zero, WASAPI.CLSCTX_ALL, ref iid, out var enumObj);
-                if (hr < 0) return result.ToArray();
-
-                var devEnum = (ICreateDevEnum)enumObj;
+                var devEnum = Com.Create<ICreateDevEnum>(DShow.CLSID_SystemDeviceEnum, WASAPI.CLSCTX_ALL);
                 try
                 {
                     var category = DShow.CLSID_VideoInputDeviceCategory;
-                    hr = devEnum.CreateClassEnumerator(ref category, out var monikerEnum, 0);
+                    int hr = devEnum.CreateClassEnumerator(ref category, out var monikerEnum, 0);
                     if (hr != 0 || monikerEnum == null) return result.ToArray();
 
                     try
                     {
-                        // Manual vtable call for IEnumMoniker.Next - the managed COM interop
-                        // has marshaling issues with the IMoniker[] out-parameter.
-                        while (true)
+                        while (monikerEnum.Next(1, out var pMoniker, out var fetched) == 0 && fetched == 1 && pMoniker != IntPtr.Zero)
                         {
-                            var pMoniker = IntPtr.Zero;
-                            uint fetched = 0;
-                            if (!EnumMonikerNext(monikerEnum, ref pMoniker, ref fetched))
-                                break;
-                            if (fetched == 0 || pMoniker == IntPtr.Zero)
-                                break;
-
-                            var moniker = (IMoniker)Marshal.GetObjectForIUnknown(pMoniker);
-                            Marshal.Release(pMoniker);
+                            var moniker = Com.Take<IMoniker>(pMoniker);
 
                             try
                             {
-                                var iidBag = typeof(IPropertyBag).GUID;
+                                var iidBag = DShow.IID_IPropertyBag;
                                 hr = moniker.BindToStorage(IntPtr.Zero, IntPtr.Zero, ref iidBag, out var bagObj);
-                                if (hr < 0 || bagObj == null) continue;
+                                if (hr < 0 || bagObj == IntPtr.Zero) continue;
 
-                                var bag = (IPropertyBag)bagObj;
+                                var bag = Com.Take<IPropertyBag>(bagObj);
                                 try
                                 {
                                     string label = "Video Device";
                                     string devicePath = "";
 
-                                    if (bag.Read("FriendlyName", out var nameVal, IntPtr.Zero) == 0 && nameVal is string name)
+                                    if (ReadText(bag, "FriendlyName") is { } name)
                                         label = name;
 
-                                    if (bag.Read("DevicePath", out var pathVal, IntPtr.Zero) == 0 && pathVal is string path)
+                                    if (ReadText(bag, "DevicePath") is { } path)
                                         devicePath = path;
                                     else
                                         devicePath = $"dshow:video:{label}";
@@ -468,33 +454,12 @@ namespace SpawnDev.MultiMedia.Windows
             return result.ToArray();
         }
 
-        /// <summary>
-        /// Manual vtable call for IEnumMoniker.Next(1, ...) to work around
-        /// .NET COM interop marshaling issues with IMoniker[] array parameters.
-        /// </summary>
-        private static unsafe bool EnumMonikerNext(object enumMoniker, ref IntPtr pMoniker, ref uint fetched)
+        /// <summary>A text from a device's properties; null when it has none of that name, or it is no text.</summary>
+        private static unsafe string? ReadText(IPropertyBag bag, string name)
         {
-            // The IEnumMoniker INTERFACE pointer (QueryInterface), not GetIUnknownForObject's IUnknown identity
-            // pointer: slot 3 of the identity vtable is only Next when IEnumMoniker happens to be the object's
-            // primary interface - otherwise this called some other method with Next's arguments.
-            var punk = Marshal.GetComInterfaceForObject(enumMoniker, typeof(IEnumMoniker));
-            try
-            {
-                var vtable = Marshal.ReadIntPtr(punk);
-                // IEnumMoniker vtable: [0]QI [1]AddRef [2]Release [3]Next [4]Skip [5]Reset [6]Clone
-                var nextFn = Marshal.ReadIntPtr(vtable, 3 * IntPtr.Size);
-                fixed (IntPtr* pMon = &pMoniker)
-                fixed (uint* pFetch = &fetched)
-                {
-                    var hr = ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, uint*, int>)nextFn)(
-                        punk, 1, pMon, pFetch);
-                    return hr == 0;
-                }
-            }
-            finally
-            {
-                Marshal.Release(punk);
-            }
+            var value = default(ComVariant);
+            try { return bag.Read(name, (IntPtr)(&value), IntPtr.Zero) == 0 && value.VarType == VarEnum.VT_BSTR ? value.As<string>() : null; }
+            finally { value.Dispose(); }
         }
     }
 }

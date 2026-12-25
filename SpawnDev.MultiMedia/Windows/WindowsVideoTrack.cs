@@ -181,34 +181,22 @@ namespace SpawnDev.MultiMedia.Windows
             var iidBaseFilter = DSCapture.IID_IBaseFilter;
             var hr = moniker.BindToObject(IntPtr.Zero, IntPtr.Zero, ref iidBaseFilter, out var sourceObj);
             MF.ThrowOnFailure(hr);
-            track._dsSourceFilter = sourceObj;
-            var sourceFilter = (IBaseFilter)sourceObj;
+            var sourceFilter = Com.Take<IBaseFilter>(sourceObj);
+            track._dsSourceFilter = sourceFilter;
 
             // Step 2: Create FilterGraph -> IGraphBuilder
-            var graphObj = Activator.CreateInstance(
-                Type.GetTypeFromCLSID(DSCapture.CLSID_FilterGraph)
-                ?? throw new COMException("CLSID_FilterGraph not registered"))
-                ?? throw new COMException("Failed to create FilterGraph");
-            track._dsGraphBuilder = graphObj;
-            var graph = (IGraphBuilder)graphObj;
+            var graph = Com.Create<IGraphBuilder>(DSCapture.CLSID_FilterGraph);
+            track._dsGraphBuilder = graph;
 
             // Step 3: Create CaptureGraphBuilder2 and connect to graph
-            var capObj = Activator.CreateInstance(
-                Type.GetTypeFromCLSID(DSCapture.CLSID_CaptureGraphBuilder2)
-                ?? throw new COMException("CLSID_CaptureGraphBuilder2 not registered"))
-                ?? throw new COMException("Failed to create CaptureGraphBuilder2");
-            track._dsCaptureGraphBuilder = capObj;
-            var capBuilder = (ICaptureGraphBuilder2)capObj;
+            var capBuilder = Com.Create<ICaptureGraphBuilder2>(DSCapture.CLSID_CaptureGraphBuilder2);
+            track._dsCaptureGraphBuilder = capBuilder;
             MF.ThrowOnFailure(capBuilder.SetFiltergraph(graph));
 
             // Step 4: Create SampleGrabber and configure for RGB32 (BGRA in memory)
-            var grabObj = Activator.CreateInstance(
-                Type.GetTypeFromCLSID(DSCapture.CLSID_SampleGrabber)
-                ?? throw new COMException("CLSID_SampleGrabber not registered (qedit.dll missing?)"))
-                ?? throw new COMException("Failed to create SampleGrabber");
-            track._dsGrabberComObject = grabObj;
-            var grabber = (ISampleGrabber)grabObj;
-            var grabberFilter = (IBaseFilter)grabObj;
+            var grabber = Com.Create<ISampleGrabber>(DSCapture.CLSID_SampleGrabber);
+            track._dsGrabberComObject = grabber;
+            var grabberFilter = (IBaseFilter)grabber;
 
             // Set media type - just Video major type, accept any subtype
             // DirectShow will negotiate the best format between source and grabber
@@ -219,12 +207,8 @@ namespace SpawnDev.MultiMedia.Windows
             grabber.SetMediaType(mt);
 
             // Step 5: Create NullRenderer (sink - discards rendered output)
-            var nullObj = Activator.CreateInstance(
-                Type.GetTypeFromCLSID(DSCapture.CLSID_NullRenderer)
-                ?? throw new COMException("CLSID_NullRenderer not registered"))
-                ?? throw new COMException("Failed to create NullRenderer");
-            track._dsNullRenderer = nullObj;
-            var nullRenderer = (IBaseFilter)nullObj;
+            var nullRenderer = Com.Create<IBaseFilter>(DSCapture.CLSID_NullRenderer);
+            track._dsNullRenderer = nullRenderer;
 
             // Step 6: Add all filters to the graph
             MF.ThrowOnFailure(graph.AddFilter(sourceFilter, "Source"));
@@ -232,17 +216,20 @@ namespace SpawnDev.MultiMedia.Windows
             MF.ThrowOnFailure(graph.AddFilter(nullRenderer, "NullRenderer"));
 
             // Step 7: RenderStream connects Source -> SampleGrabber -> NullRenderer
-            hr = capBuilder.RenderStream(
-                DSCapture.PIN_CATEGORY_CAPTURE,
-                DSCapture.MEDIATYPE_Video,
-                sourceObj,        // source as IUnknown
-                grabberFilter,    // intermediate
-                nullRenderer);    // renderer
+            unsafe
+            {
+                var capture = DSCapture.PIN_CATEGORY_CAPTURE;
+                hr = capBuilder.RenderStream((IntPtr)(&capture), DSCapture.MEDIATYPE_Video, sourceFilter, grabberFilter, nullRenderer);
+                // A camera made of software need not say which kind of pin it has (OBS's does not): then any pin that gives video
+                if (hr < 0) hr = capBuilder.RenderStream(IntPtr.Zero, DSCapture.MEDIATYPE_Video, sourceFilter, grabberFilter, nullRenderer);
+            }
             MF.ThrowOnFailure(hr);
 
             // Step 8: Read actual dimensions from the connected media type
             var connectedMt = new DSAMMediaType();
-            hr = grabber.GetConnectedMediaType(connectedMt);
+            hr = grabber.GetConnectedMediaType(ref connectedMt);
+            // The builder can call it a success without the grabber in the way (OBS's camera while OBS is not running): that track would be live and never have a picture
+            if (hr < 0) throw new COMException("The camera was opened, but gives no video.", hr);
             if (hr >= 0 && connectedMt.formatPtr != IntPtr.Zero)
             {
                 try
@@ -276,7 +263,7 @@ namespace SpawnDev.MultiMedia.Windows
 
             // Detect actual pixel format from connected media type subtype
             var fmtMt = new DSAMMediaType();
-            if (grabber.GetConnectedMediaType(fmtMt) >= 0)
+            if (grabber.GetConnectedMediaType(ref fmtMt) >= 0)
             {
                 track._outputFormat = MF.SubtypeToPixelFormat(fmtMt.subType) ?? VideoPixelFormat.NV12;
                 fmtMt.Free();
@@ -293,7 +280,7 @@ namespace SpawnDev.MultiMedia.Windows
             grabber.SetOneShot(false);
 
             // Step 10: Start the capture graph and wait for Running state
-            var mc = (IDShowMediaControl)graphObj;
+            var mc = (IDShowMediaControl)graph;
             MF.ThrowOnFailure(mc.Run());
 
             // Wait for graph to actually enter Running state (not just transitioning)
@@ -586,7 +573,7 @@ namespace SpawnDev.MultiMedia.Windows
             }
             if (_dsGrabberComObject is ISampleGrabber sg)
             {
-                try { sg.SetCallback(null, 1); } catch { }
+                try { sg.SetCallback(IntPtr.Zero, 1); } catch { }
             }
             if (_dsNullRenderer != null) { try { Com.Release(_dsNullRenderer); } catch { } _dsNullRenderer = null; }
             if (_dsGrabberComObject != null) { try { Com.Release(_dsGrabberComObject); } catch { } _dsGrabberComObject = null; }

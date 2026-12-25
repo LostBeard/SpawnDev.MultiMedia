@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SpawnDev.MultiMedia.Windows
 {
@@ -47,17 +48,15 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     /// <summary>
-    /// AM_MEDIA_TYPE structure. Must be a class (not struct) for LPStruct marshaling.
+    /// AM_MEDIA_TYPE structure.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    internal class DSAMMediaType
+    internal struct DSAMMediaType
     {
         public Guid majorType;
         public Guid subType;
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool fixedSizeSamples;
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool temporalCompression;
+        public int fixedSizeSamples;      // BOOL
+        public int temporalCompression;      // BOOL
         public int sampleSize;
         public Guid formatType;
         public IntPtr unkPtr;
@@ -109,63 +108,45 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     // IFilterGraph (base for IGraphBuilder)
-    [ComImport, Guid("56A8689F-0AD4-11CE-B03A-0020AF0BA770"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IFilterGraph
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("56A8689F-0AD4-11CE-B03A-0020AF0BA770")]
+    internal partial interface IFilterGraph
     {
         [PreserveSig] int AddFilter(
-            [In, MarshalAs(UnmanagedType.Interface)] IBaseFilter pFilter,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string pName);
-        [PreserveSig] int RemoveFilter([In, MarshalAs(UnmanagedType.Interface)] IBaseFilter pFilter);
+            IBaseFilter pFilter,
+            string pName);
+        [PreserveSig] int RemoveFilter(IBaseFilter pFilter);
         [PreserveSig] int EnumFilters(out IntPtr ppEnum);
         [PreserveSig] int FindFilterByName(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string pName,
-            [MarshalAs(UnmanagedType.Interface)] out IBaseFilter ppFilter);
+            string pName,
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IBaseFilter>))] out IBaseFilter ppFilter);
         [PreserveSig] int ConnectDirect(IntPtr ppinOut, IntPtr ppinIn,
-            [In, MarshalAs(UnmanagedType.LPStruct)] DSAMMediaType? pmt);
+            IntPtr pmt);
         [PreserveSig] int Reconnect(IntPtr ppin);
         [PreserveSig] int Disconnect(IntPtr ppin);
         [PreserveSig] int SetDefaultSyncSource();
     }
 
     // IGraphBuilder (extends IFilterGraph)
-    [ComImport, Guid("56A868A9-0AD4-11CE-B03A-0020AF0BA770"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IGraphBuilder : IFilterGraph
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("56A868A9-0AD4-11CE-B03A-0020AF0BA770")]
+    internal partial interface IGraphBuilder : IFilterGraph
     {
-        // IFilterGraph (re-declare with new)
-        [PreserveSig] new int AddFilter(
-            [In, MarshalAs(UnmanagedType.Interface)] IBaseFilter pFilter,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string pName);
-        [PreserveSig] new int RemoveFilter([In, MarshalAs(UnmanagedType.Interface)] IBaseFilter pFilter);
-        [PreserveSig] new int EnumFilters(out IntPtr ppEnum);
-        [PreserveSig] new int FindFilterByName(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string pName,
-            [MarshalAs(UnmanagedType.Interface)] out IBaseFilter ppFilter);
-        [PreserveSig] new int ConnectDirect(IntPtr ppinOut, IntPtr ppinIn,
-            [In, MarshalAs(UnmanagedType.LPStruct)] DSAMMediaType? pmt);
-        [PreserveSig] new int Reconnect(IntPtr ppin);
-        [PreserveSig] new int Disconnect(IntPtr ppin);
-        [PreserveSig] new int SetDefaultSyncSource();
-        // IGraphBuilder specific
         [PreserveSig] int Connect(IntPtr ppinOut, IntPtr ppinIn);
         [PreserveSig] int Render(IntPtr ppinOut);
         [PreserveSig] int RenderFile(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpcwstrFile,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string? lpcwstrPlayList);
+            string lpcwstrFile,
+            string? lpcwstrPlayList);
         [PreserveSig] int AddSourceFilter(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpcwstrFileName,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpcwstrFilterName,
-            [MarshalAs(UnmanagedType.Interface)] out IBaseFilter ppFilter);
+            string lpcwstrFileName,
+            string lpcwstrFilterName,
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IBaseFilter>))] out IBaseFilter ppFilter);
         [PreserveSig] int SetLogFile(IntPtr hFile);
         [PreserveSig] int Abort();
         [PreserveSig] int ShouldOperationContinue();
     }
 
     // IBaseFilter (minimal - we pass it around but don't call methods directly)
-    [ComImport, Guid("56A86895-0AD4-11CE-B03A-0020AF0BA770"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IBaseFilter
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("56A86895-0AD4-11CE-B03A-0020AF0BA770")]
+    internal partial interface IBaseFilter
     {
         // IPersist
         [PreserveSig] int GetClassID(out Guid pClassID);
@@ -179,98 +160,90 @@ namespace SpawnDev.MultiMedia.Windows
         // IBaseFilter
         [PreserveSig] int EnumPins(out IntPtr ppEnum);
         [PreserveSig] int FindPin(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string Id, out IntPtr ppPin);
+            string Id, out IntPtr ppPin);
         [PreserveSig] int QueryFilterInfo(IntPtr pInfo);
         [PreserveSig] int JoinFilterGraph(IntPtr pGraph,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string? pName);
+            string? pName);
         [PreserveSig] int QueryVendorInfo(
-            [MarshalAs(UnmanagedType.LPWStr)] out string pVendorInfo);
+            out string pVendorInfo);
     }
 
     // ICaptureGraphBuilder2
-    [ComImport, Guid("93E5A4E0-2D50-11D2-ABFA-00A0C9C6E38D"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface ICaptureGraphBuilder2
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("93E5A4E0-2D50-11D2-ABFA-00A0C9C6E38D")]
+    internal partial interface ICaptureGraphBuilder2
     {
-        [PreserveSig] int SetFiltergraph([In] IGraphBuilder pfg);
-        [PreserveSig] int GetFiltergraph(out IGraphBuilder ppfg);
+        [PreserveSig] int SetFiltergraph(IGraphBuilder pfg);
+        [PreserveSig] int GetFiltergraph(out IntPtr ppfg);
         [PreserveSig] int SetOutputFileName(
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid pType,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpstrFile,
-            [MarshalAs(UnmanagedType.Interface)] out IBaseFilter ppbf,
+            in Guid pType,
+            string lpstrFile,
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IBaseFilter>))] out IBaseFilter ppbf,
             out IntPtr ppSink);
         [PreserveSig] int FindInterface(
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid pCategory,
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid pType,
-            [In] IBaseFilter pbf,
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid riid,
-            [MarshalAs(UnmanagedType.IUnknown)] out object ppint);
+            in Guid pCategory,
+            in Guid pType,
+            IBaseFilter pbf,
+            in Guid riid,
+            out IntPtr ppint);
         [PreserveSig] int RenderStream(
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid PinCategory,
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid MediaType,
-            [In, MarshalAs(UnmanagedType.IUnknown)] object pSource,
-            [In, MarshalAs(UnmanagedType.Interface)] IBaseFilter? pfCompressor,
-            [In, MarshalAs(UnmanagedType.Interface)] IBaseFilter? pfRenderer);
+            IntPtr pPinCategory,
+            in Guid MediaType,
+            IBaseFilter pSource,
+            IBaseFilter? pfCompressor,
+            IBaseFilter? pfRenderer);
         [PreserveSig] int ControlStream(
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid PinCategory,
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid MediaType,
-            [In, MarshalAs(UnmanagedType.Interface)] IBaseFilter pFilter,
+            in Guid PinCategory,
+            in Guid MediaType,
+            IBaseFilter pFilter,
             long pstart, long pstop, short wStartCookie, short wStopCookie);
         [PreserveSig] int AllocCapFile(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpstrFile, long dwlSize);
+            string lpstrFile, long dwlSize);
         [PreserveSig] int CopyCaptureFile(
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpwstrOld,
-            [In, MarshalAs(UnmanagedType.LPWStr)] string lpwstrNew,
+            string lpwstrOld,
+            string lpwstrNew,
             [MarshalAs(UnmanagedType.Bool)] bool fAllowEscAbort, IntPtr pFilter);
         [PreserveSig] int FindPin(
-            [In, MarshalAs(UnmanagedType.IUnknown)] object pSource,
+            IBaseFilter pSource,
             int pindir,
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid PinCategory,
-            [In, MarshalAs(UnmanagedType.LPStruct)] Guid MediaType,
+            in Guid PinCategory,
+            in Guid MediaType,
             [MarshalAs(UnmanagedType.Bool)] bool fUnconnected,
             int ZeroBasedIndex, out IntPtr ppPin);
     }
 
     // ISampleGrabber
-    [ComImport, Guid("6B652FFF-11FE-4FCE-92AD-0266B5D7C78F"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface ISampleGrabber
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("6B652FFF-11FE-4FCE-92AD-0266B5D7C78F")]
+    internal partial interface ISampleGrabber
     {
         [PreserveSig] int SetOneShot([MarshalAs(UnmanagedType.Bool)] bool oneShot);
-        [PreserveSig] int SetMediaType([In, MarshalAs(UnmanagedType.LPStruct)] DSAMMediaType pmt);
-        [PreserveSig] int GetConnectedMediaType([Out, MarshalAs(UnmanagedType.LPStruct)] DSAMMediaType pmt);
+        [PreserveSig] int SetMediaType(in DSAMMediaType pmt);
+        [PreserveSig] int GetConnectedMediaType(ref DSAMMediaType pmt);
         [PreserveSig] int SetBufferSamples([MarshalAs(UnmanagedType.Bool)] bool bufferThem);
         [PreserveSig] int GetCurrentBuffer(ref int pBufferSize, IntPtr pBuffer);
         [PreserveSig] int GetCurrentSample(IntPtr ppSample);
-        [PreserveSig] int SetCallback(ISampleGrabberCB? pCallback, int whichMethodToCallback);
+        [PreserveSig] int SetCallback(IntPtr pCallback, int whichMethodToCallback);
     }
 
-    // ISampleGrabberCB (implement this to receive frames)
-    [ComImport, Guid("0579154A-2B53-4994-B0D0-E773148EFF85"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface ISampleGrabberCB
+    // IMediaControl is a dual interface: the four functions of IDispatch come before its own
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("56A868B1-0AD4-11CE-B03A-0020AF0BA770")]
+    internal partial interface IDShowMediaControl
     {
-        [PreserveSig] int SampleCB(double sampleTime, IntPtr pSample);
-        [PreserveSig] int BufferCB(double sampleTime, IntPtr pBuffer, int bufferLen);
-    }
-
-    // IMediaControl (IDispatch-based - InterfaceIsDual, NOT InterfaceIsIUnknown)
-    [ComImport, Guid("56A868B1-0AD4-11CE-B03A-0020AF0BA770"),
-     InterfaceType(ComInterfaceType.InterfaceIsDual)]
-    internal interface IDShowMediaControl
-    {
+        [PreserveSig] int GetTypeInfoCount_(out uint pctinfo);
+        [PreserveSig] int GetTypeInfo_(uint iTInfo, uint lcid, out IntPtr ppTInfo);
+        [PreserveSig] int GetIDsOfNames_(in Guid riid, IntPtr rgszNames, uint cNames, uint lcid, IntPtr rgDispId);
+        [PreserveSig] int Invoke_(int dispIdMember, in Guid riid, uint lcid, ushort wFlags, IntPtr pDispParams, IntPtr pVarResult, IntPtr pExcepInfo, IntPtr puArgErr);
         [PreserveSig] int Run();
         [PreserveSig] int Pause();
         [PreserveSig] int Stop();
         [PreserveSig] int GetState(int msTimeout, out int pfs);
-        [PreserveSig] int RenderFile([MarshalAs(UnmanagedType.BStr)] string strFilename);
+        [PreserveSig] int RenderFile(IntPtr strFilename);
         [PreserveSig] int AddSourceFilter(
-            [MarshalAs(UnmanagedType.BStr)] string strFilename,
-            [MarshalAs(UnmanagedType.IDispatch)] out object ppUnk);
+            IntPtr strFilename,
+            out IntPtr ppUnk);
         [PreserveSig] int get_FilterCollection(
-            [MarshalAs(UnmanagedType.IDispatch)] out object ppUnk);
+            out IntPtr ppUnk);
         [PreserveSig] int get_RegFilterCollection(
-            [MarshalAs(UnmanagedType.IDispatch)] out object ppUnk);
+            out IntPtr ppUnk);
         [PreserveSig] int StopWhenReady();
     }
 }
