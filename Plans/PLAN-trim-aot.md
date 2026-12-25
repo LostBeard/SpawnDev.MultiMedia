@@ -31,7 +31,9 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 
 ### Found on the way, still open
 - OBS Virtual Camera: its pin is not marked as a capture pin, so it was refused (E_INVALIDARG). Any video pin is tried now. While OBS is not running the grabber is still not connected, and opening it says so; with OBS running it is not tried.
-- Screen capture ends when Windows takes the desktop away (a change of the display mode, the secure desktop): it is not opened again.
+- Screen capture ended when Windows took the desktop away: it goes on now (lore/screen-comes-back, 2026-12-25). Seen on NV1080 with a second desktop on the screen (`SwitchDesktop`, what the locked screen does too) for 2 and 12 seconds: 2.7.1 ends, the new state is muted and has pictures again after 0.22 to 0.27 s, no growth in handles.
+  NOT seen: the locked screen itself, and a change of the display mode (it changes a setting of the PC; the new size comes from the same code that opens the capture the first time).
+- A monitor turned to portrait is not tried: Windows hands its picture out unturned.
 
 ## Not done
 Linux part: see Docs/linux.md, not looked at for this.

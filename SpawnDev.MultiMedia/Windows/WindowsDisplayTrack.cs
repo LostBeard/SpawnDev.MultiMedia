@@ -140,16 +140,18 @@ namespace SpawnDev.MultiMedia.Windows
 
         private void CaptureLoop()
         {
-            bool sent = false; int wait = 0;
+            bool sent = false; int wait = 0; long tried = 0;
             try
             {
                 while (_capturing)
                 {
                     if (_duplication == null)
                     {
-                        // Once more from the start, monitor and adapter too: either can be another one now. At once, then with longer waits up to a second, for as long as the screen is locked.
                         if (wait > 0 && _stopping.Wait(wait)) break;
-                        wait = Math.Min(1000, wait * 2 + 50);
+                        // While another desktop is on the screen there is nothing to open. Every 15 seconds it is tried all the same: the capture decides, not this question.
+                        if (!InputDesktop.IsOurs() && Environment.TickCount64 - tried < 15000) { wait = 100; continue; }
+                        // Once more from the start, monitor and adapter too: either can be another one now. At once, then with longer waits up to a second.
+                        wait = Math.Min(1000, wait * 2 + 50); tried = Environment.TickCount64;
                         try { Open(); sent = false; } catch (Exception) { ReleaseDesktop(); }
                         continue;
                     }
@@ -164,7 +166,7 @@ namespace SpawnDev.MultiMedia.Windows
                     if (hr < 0)
                     {
                         // Mostly DXGI_ERROR_ACCESS_LOST: this duplication gives nothing any more, a new one will when the desktop is back
-                        ReleaseDesktop();
+                        ReleaseDesktop(); tried = Environment.TickCount64;
                         if (!_muted) { _muted = true; OnMute?.Invoke(); }
                         continue;
                     }

@@ -36,9 +36,9 @@ namespace SpawnDev.MultiMedia.Demo.Shared.UnitTests
             }
 
             // Closed while the desktop is away: at once, and not after the wait for the next try
-            Volatile.Write(ref away, true); await Until(() => muted == 4, "OnMute before the end"); await Task.Delay(900);
+            Volatile.Write(ref away, true); await Until(() => muted == 4, "OnMute before the end"); await Task.Delay(700);
             var t = System.Diagnostics.Stopwatch.StartNew(); track.Dispose();
-            if (t.ElapsedMilliseconds > 400 || track.ReadyState != "ended" || ended != 1) throw new Exception($"Dispose took {t.ElapsedMilliseconds} ms, {track.ReadyState}, OnEnded {ended} times");
+            if (t.ElapsedMilliseconds > 250 || track.ReadyState != "ended" || ended != 1) throw new Exception($"Dispose took {t.ElapsedMilliseconds} ms, {track.ReadyState}, OnEnded {ended} times");
 
             static async Task Until(Func<bool> what, string name) { for (int i = 0; i < 500; i++) { if (what()) return; await Task.Delay(10); } throw new Exception($"{name}: not within 5 s"); }
         }

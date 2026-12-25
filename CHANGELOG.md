@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- Screen capture on Windows goes on after the screen was locked, an administrator's prompt was open or the display mode changed. Until 2.7.1 the track ended (`OnEnded`). Now it is `Muted` while the desktop is away, with `OnMute` and `OnUnmute`, as a track in a browser, and the next picture follows within about a quarter of a second. After a change of the display mode the pictures have the new size: read it from the picture (`VideoFrame.Width`, `Height`).
+
 ## 2.7.1 (2026-12-25)
 
 - Pictures from a camera that gives RGB24 have red and blue in place: Windows keeps that format as blue, green, red (found by reading the code, not seen on a camera).
