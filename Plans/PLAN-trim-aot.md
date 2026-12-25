@@ -21,17 +21,18 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 - Encoder: `Encode` never releases its input buffer and sample, `DrainOutput` not the 1 MB buffer of a round that gave nothing. They wait for the garbage collector. To fix with the conversion.
 - The numbers to meet, 640x360, 2,000 frames coded and decoded in turn on NV1080: 9.1 s, 8,383,371 bytes coded (SHA-256 begins 439E73514EED760C), 68 MB at most; AAC, 20 times the test track: 84 ms (B880DEC1718FB6DA).
 
-### Where step 2 stands (lore/generated-com, 2026-12-24)
-- DONE: Media Foundation (H.264, AAC, the camera's source reader), WASAPI, DirectShow. No IL warning is left. `Windows/Com.cs` holds how objects are wrapped, passed on and let go.
-- Against the numbers above: every coded byte the same (439E73514EED760C, AAC B880DEC1718FB6DA), 8.8 s instead of 9.6 measured right before it, 57 MB at most instead of 68.
-- Devices beside the state before it, on NV1080: the same list, playback, microphone (Steam Streaming), and the Twitch virtual camera gives the same picture (1280x720 I420, SHA-256 begins 127B0F6205A6); opened 61 times, no growth beyond that of the old state.
+### Step 2 is done (lore/generated-com, 2026-12-24)
+- Media Foundation (H.264, AAC, the camera's source reader), WASAPI, DirectShow and DXGI are generated COM. `IsAotCompatible` is set, and a trimming or AOT warning ends the build. `Windows/Com.cs` holds how objects are wrapped, passed on and let go.
+- Against the numbers above: every coded byte the same (439E73514EED760C, AAC B880DEC1718FB6DA), 8.9 s instead of 9.6 measured right before it, 56 MB at most instead of 68.
+- Devices beside the state before it, on NV1080: the same list, playback, microphone (Steam Streaming), and the Twitch virtual camera gives the same picture; opened 61 times, no growth beyond that of the old state.
+- Screen capture had never worked (IDXGIOutputDuplication lacked the four functions of IDXGIObject). Now 99.97 % of 22,950 points are those of Windows' own screenshot, 1680x1050, opened 41 times.
+- `tools/AotCheck` and `.github/workflows/aot.yml`: the same program as it is, trimmed and as Native AOT has to print the same results.
 - NOT TESTED: a camera that Media Foundation opens. NV1080 has only virtual ones, and those come through DirectShow.
-- OPEN: DXGI (display capture; `Com.Release` still knows the built-in kind for it), then `IsAotCompatible` and a run with Native AOT, which needs the VC linker.
 
 ### Found on the way, still open
-- Display capture fails on NV1080 in the old state too: "Value does not fall within the expected range".
 - OBS Virtual Camera: its pin is not marked as a capture pin, so it was refused (E_INVALIDARG). Any video pin is tried now. While OBS is not running the grabber is still not connected, and opening it says so; with OBS running it is not tried.
 - The DirectShow loop asks for the current picture at twice the frame rate and hands every picture out about twice (Twitch camera: 95 a second).
+- Screen capture ends when Windows takes the desktop away (a change of the display mode, the secure desktop): it is not opened again.
 
 ## Not done
 Linux part: see Docs/linux.md, not looked at for this.
