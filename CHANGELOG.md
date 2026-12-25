@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.7.0 (2026-12-24)
+
+- Screen capture (`GetDisplayMedia`) works on Windows. It had failed on every PC: `IDXGIOutputDuplication` was declared without the functions of the interface it extends. The monitor is looked for on every graphics adapter, and the first picture comes at once.
+- A camera on Windows gives the size, frame rate and pixel format that are asked for, at its nearest mode (`CameraMode.Nearest`). Width, height and rate had no effect. Without a wish nothing changes: the pictures come as the camera makes them.
+- The H.264 decoder returns the picture without the coder's padding (640x360 came back as 640x368, with unwritten lines).
+- The H.264 encoder lets its input and unused output go at once.
+- Trimming and Native AOT: Media Foundation, WASAPI, DirectShow and DXGI use generated COM interfaces. `tools/AotCheck` prints the same results as it is, trimmed and as Native AOT.
+- A virtual camera whose pin is not marked as a capture pin is tried too; one that gives no video is an error.
+
 ## 2.6.3 (2026-12-15)
 
 ### Added
