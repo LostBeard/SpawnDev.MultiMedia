@@ -15,11 +15,12 @@ jobs:
         with: { dotnet-version: '10.0.x' }
       - shell: bash
         run: |
+          set +e      # a program that fails has to be seen beside the others, the comparison decides
           P="tools/AotCheck/AotCheck.csproj -c Release --nologo -p:GeneratePackageOnBuild=false"; J=SpawnDev.MultiMedia.Demo.Shared/TestData/aac_lc_44k_stereo.packets.json
           dotnet publish $P --self-contained false -o plain | tail -1
           dotnet publish $P --self-contained true -p:PublishTrimmed=true -p:TrimMode=full -o trimmed | tee trimmed.txt | tail -1
           dotnet publish $P -p:PublishAot=true -o aot | tee aot.txt | tail -1
-          echo "warnings: trimmed $(grep -c 'warning IL' trimmed.txt), AOT $(grep -c 'warning IL' aot.txt)"; grep -h 'warning IL' trimmed.txt aot.txt | sort -u | cut -c1-300 | head -20
+          echo "warnings: trimmed $(grep -c 'warning IL' trimmed.txt), AOT $(grep -c 'warning IL' aot.txt)"; grep -h 'warning IL' trimmed.txt aot.txt | sort -u | cut -c1-300 | head -20 || true
           for k in plain trimmed aot; do echo "== $k"; ./$k/AotCheck.exe 300 $J > $k.out 2>&1; echo "exit $?"; cat $k.out; done
           # times and memory differ, results must not
           clean() { sed -E 's/ in [0-9]+ ms//; s/; memory.*//' "$1"; }
