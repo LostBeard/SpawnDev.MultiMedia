@@ -1,0 +1,26 @@
+name: Trimmed and Native AOT on Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [aot-check]
+permissions:
+  contents: read
+jobs:
+  aot:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: '10.0.x' }
+      - shell: bash
+        run: |
+          P="tools/AotCheck/AotCheck.csproj -c Release --nologo -p:GeneratePackageOnBuild=false"; J=SpawnDev.MultiMedia.Demo.Shared/TestData/aac_lc_44k_stereo.packets.json
+          dotnet publish $P --self-contained false -o plain | tail -1
+          dotnet publish $P --self-contained true -p:PublishTrimmed=true -p:TrimMode=full -o trimmed | tee trimmed.txt | tail -1
+          dotnet publish $P -p:PublishAot=true -o aot | tee aot.txt | tail -1
+          echo "warnings: trimmed $(grep -c 'warning IL' trimmed.txt), AOT $(grep -c 'warning IL' aot.txt)"; grep -h 'warning IL' trimmed.txt aot.txt | sort -u | cut -c1-300 | head -20
+          for k in plain trimmed aot; do echo "== $k"; ./$k/AotCheck.exe 300 $J > $k.out 2>&1; echo "exit $?"; cat $k.out; done
+          # times and memory differ, results must not
+          clean() { sed -E 's/ in [0-9]+ ms//; s/; memory.*//' "$1"; }
+          clean plain.out > a; clean trimmed.out > b; clean aot.out > c; diff a b && diff a c && echo "ALL THE SAME"
