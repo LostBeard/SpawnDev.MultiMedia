@@ -20,7 +20,7 @@ dotnet add package SpawnDev.MultiMedia --prerelease
 ## Features
 
 - **Cross-platform** — Browser (Blazor WASM) full, Windows full, Linux device enumeration today + capture in progress (see [Docs/linux.md](Docs/linux.md)), macOS planned for Phase 5.
-- **Camera capture** — Webcams and virtual cameras (OBS, ManyCam, Quest) with resolution / framerate constraints.
+- **Camera capture** — Webcams with resolution / framerate constraints (the camera's nearest mode is used, `GetSettings()` says which), and virtual cameras at the size they have.
 - **Microphone capture** — Audio input with sample-rate / channel-count controls.
 - **Audio playback** — WASAPI render for desktop speaker output.
 - **Device enumeration** — Cameras, microphones, speakers, plus per-platform device path / id surface.

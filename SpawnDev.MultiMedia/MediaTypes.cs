@@ -150,8 +150,9 @@ namespace SpawnDev.MultiMedia
 
         /// <summary>
         /// Preferred output pixel format for video tracks (SpawnDev extension, not W3C standard).
-        /// null = BGRA (display-ready, default for WPF/rendering consumers).
-        /// NV12 = native camera format, zero conversion overhead (ideal for WebRTC encoding, ILGPU processing).
+        /// null = as the camera makes them, without a conversion: NV12 with many, YUY2 or MJPG with others. <see cref="VideoFrame.Format"/> says which.
+        /// NV12 = for WebRTC encoding and ILGPU processing; converted when the camera has none.
+        /// BGRA = display-ready (WPF, rendering).
         /// I420 = planar YUV 4:2:0 (common encoder input format).
         /// The actual format delivered in VideoFrame.Format may differ if the hardware doesn't support the request.
         /// </summary>

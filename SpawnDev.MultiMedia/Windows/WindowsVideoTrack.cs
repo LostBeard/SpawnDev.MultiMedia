@@ -62,6 +62,7 @@ namespace SpawnDev.MultiMedia.Windows
         public event Action<VideoFrame>? OnFrame;
 
         private VideoPixelFormat _outputFormat = VideoPixelFormat.BGRA;
+        private int _stride;
 
         private WindowsVideoTrack(string label)
         {
@@ -99,43 +100,48 @@ namespace SpawnDev.MultiMedia.Windows
             MF.ThrowOnFailure(activate.ActivateObject(ref iidMediaSource, out var source));
             track._mediaSource = Com.Take<IMFMediaSource>(source);
 
-            // Create source reader
-            MF.ThrowOnFailure(MF.MFCreateSourceReaderFromMediaSource(
-                track._mediaSource, null, out track._sourceReader));
-
-            // Configure output format based on consumer preference
+            // Create source reader. It converts only when a format is asked for: without a wish the pictures come as the camera makes them, which costs nothing.
             var requestedFormat = constraints?.PixelFormat;
-            var requestedMfSubtype = PixelFormatToMfSubtype(requestedFormat);
-
-            MF.ThrowOnFailure(MF.MFCreateMediaType(out var outputType));
-            var majorTypeKey = MF.MF_MT_MAJOR_TYPE;
-            var videoType = MF.MFMediaType_Video;
-            outputType.SetGUID(ref majorTypeKey, ref videoType);
-
-            var subtypeKey = MF.MF_MT_SUBTYPE;
-            outputType.SetGUID(ref subtypeKey, ref requestedMfSubtype);
-
-            var hr = track._sourceReader.SetCurrentMediaType(
-                MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, IntPtr.Zero, outputType);
-            Com.Release(outputType);
-
-            if (hr >= 0)
+            IMFAttributes? options = null;
+            try
             {
-                // MF accepted our requested format
-                track._outputFormat = requestedFormat ?? VideoPixelFormat.BGRA;
+                if (requestedFormat != null)
+                {
+                    MF.ThrowOnFailure(MF.MFCreateAttributes(out options, 1));
+                    var convert = MF.MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING;
+                    MF.ThrowOnFailure(options.SetUINT32(ref convert, 1));
+                }
+                MF.ThrowOnFailure(MF.MFCreateSourceReaderFromMediaSource(track._mediaSource, options, out track._sourceReader));
             }
-            else
+            finally { Com.Release(options); }
+
+            // The size and rate first: the camera's own mode that comes nearest to what is asked for
+            if (constraints is { Width: not null } or { Height: not null } or { FrameRate: not null }) SelectMode(track._sourceReader, constraints);
+
+            // Then the format, at that size
+            if (requestedFormat != null)
             {
-                // Requested format not supported - read whatever the source provides natively
-                track._sourceReader.GetCurrentMediaType(
-                    MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, out var currentType);
-                var stKey = MF.MF_MT_SUBTYPE;
-                currentType.GetGUID(ref stKey, out var nativeSubtype);
-                track._outputFormat = MF.SubtypeToPixelFormat(nativeSubtype) ?? VideoPixelFormat.NV12;
-                Com.Release(currentType);
+                var subtype = PixelFormatToMfSubtype(requestedFormat);
+                MF.ThrowOnFailure(track._sourceReader.GetCurrentMediaType(MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, out var mode));
+                MF.ThrowOnFailure(MF.MFCreateMediaType(out var outputType));
+                try
+                {
+                    var majorTypeKey = MF.MF_MT_MAJOR_TYPE; var videoType = MF.MFMediaType_Video; var subtypeKey = MF.MF_MT_SUBTYPE; var sizeKey = MF.MF_MT_FRAME_SIZE; var rateKey = MF.MF_MT_FRAME_RATE;
+                    MF.ThrowOnFailure(outputType.SetGUID(ref majorTypeKey, ref videoType));
+                    MF.ThrowOnFailure(outputType.SetGUID(ref subtypeKey, ref subtype));
+                    if (mode.GetUINT64(ref sizeKey, out var size) >= 0) outputType.SetUINT64(ref sizeKey, size);
+                    if (mode.GetUINT64(ref rateKey, out var rate) >= 0) outputType.SetUINT64(ref rateKey, rate);
+                    // refused: the pictures stay as the camera makes them, and the track says which that is
+                    track._sourceReader.SetCurrentMediaType(MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, IntPtr.Zero, outputType);
+                }
+                finally
+                {
+                    Com.Release(outputType);
+                    Com.Release(mode);
+                }
             }
 
-            // Read actual output dimensions
+            // What it is now, whatever was asked for
             track.ReadCurrentFormat();
 
             // Start capture thread
@@ -148,6 +154,24 @@ namespace SpawnDev.MultiMedia.Windows
             track._captureThread.Start();
 
             return track;
+        }
+
+        /// <summary>Sets the camera to the mode that is nearest to the wish (<see cref="CameraMode.Nearest"/>).</summary>
+        private static void SelectMode(IMFSourceReader reader, MediaTrackConstraints wish)
+        {
+            var types = new List<IMFMediaType>(); var modes = new List<CameraMode>();
+            try
+            {
+                for (uint i = 0; reader.GetNativeMediaType(MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, i, out var type) >= 0; i++)
+                {
+                    types.Add(type); var sizeKey = MF.MF_MT_FRAME_SIZE; var rateKey = MF.MF_MT_FRAME_RATE; var subtypeKey = MF.MF_MT_SUBTYPE; int width = 0, height = 0; double rate = 30;
+                    if (type.GetUINT64(ref sizeKey, out var size) >= 0) MF.UnpackFrameSize(size, out width, out height);
+                    if (type.GetUINT64(ref rateKey, out var packed) >= 0) { MF.UnpackFrameRate(packed, out var n, out var d); if (d > 0) rate = (double)n / d; }
+                    modes.Add(new CameraMode(width, height, rate, type.GetGUID(ref subtypeKey, out var subtype) >= 0 ? MF.SubtypeToPixelFormat(subtype) : null));
+                }
+                if (CameraMode.Nearest(modes, wish) is int nearest and >= 0) MF.ThrowOnFailure(reader.SetCurrentMediaType(MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, IntPtr.Zero, types[nearest]));
+            }
+            finally { foreach (var type in types) Com.Release(type); }
         }
 
         /// <summary>
@@ -379,6 +403,12 @@ namespace SpawnDev.MultiMedia.Windows
                     Height = h;
                 }
 
+                // Format, by the name the pictures have now: RGBA for one is delivered as BGRA, Windows has no other
+                var subtypeKey = MF.MF_MT_SUBTYPE;
+                if (mediaType.GetGUID(ref subtypeKey, out var subtype) >= 0) _outputFormat = MF.SubtypeToPixelFormat(subtype) ?? VideoPixelFormat.NV12;
+                var strideKey = MF.MF_MT_DEFAULT_STRIDE;
+                _stride = mediaType.GetUINT32(ref strideKey, out var stride) >= 0 ? (int)stride : 0;
+
                 // Frame rate
                 var frameRateKey = MF.MF_MT_FRAME_RATE;
                 if (mediaType.GetUINT64(ref frameRateKey, out var packedRate) >= 0)
@@ -391,6 +421,22 @@ namespace SpawnDev.MultiMedia.Windows
             {
                 Com.Release(mediaType);
             }
+        }
+
+        /// <summary>The picture's bytes without what a surface has around them: rows padded to a stride, rows below the last one, and an RGB picture that is stored from its last row up is turned over.</summary>
+        private byte[] Picture(IntPtr from, int length)
+        {
+            int row = _outputFormat switch { VideoPixelFormat.NV12 or VideoPixelFormat.I420 => Width, VideoPixelFormat.YUY2 or VideoPixelFormat.UYVY => Width * 2, VideoPixelFormat.RGB24 => Width * 3, VideoPixelFormat.BGRA or VideoPixelFormat.RGBA => Width * 4, _ => 0 };
+            bool planar = _outputFormat is VideoPixelFormat.NV12 or VideoPixelFormat.I420; int size = planar ? Width * Height * 3 / 2 : row * Height;
+            byte[] data;
+            if (row == 0 || length == size && _stride >= 0) { data = new byte[length]; Marshal.Copy(from, data, 0, length); return data; }      // as it is; MJPG is a file of any length
+            data = new byte[size]; int stride = Math.Max(row, Math.Abs(_stride));
+            if (length == size) stride = row;
+            if (_outputFormat == VideoPixelFormat.I420 || (long)stride * (planar ? Height * 3 / 2 : Height) > length) { Marshal.Copy(from, data, 0, Math.Min(size, length)); return data; }
+            int surfaceRows = planar ? Math.Max(Height, length * 2 / (3 * stride)) : Height;
+            for (int y = 0; y < Height; y++) Marshal.Copy(from + (_stride < 0 && !planar ? Height - 1 - y : y) * stride, data, y * row, row);
+            if (planar) for (int y = 0; y < Height / 2; y++) Marshal.Copy(from + (surfaceRows + y) * stride, data, (Height + y) * row, row);
+            return data;
         }
 
         private void CaptureLoop()
@@ -410,6 +456,7 @@ namespace SpawnDev.MultiMedia.Windows
                     if (hr < 0 || (streamFlags & MF.MF_SOURCE_READERF_ENDOFSTREAM) != 0)
                         break;
 
+                    if ((streamFlags & MF.MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) != 0) ReadCurrentFormat();
                     if (sample == null) continue;
 
                     try
@@ -428,12 +475,9 @@ namespace SpawnDev.MultiMedia.Windows
                                         {
                                             if (dataLength > 0)
                                             {
-                                                var data = new byte[dataLength];
-                                                Marshal.Copy(dataPtr, data, 0, dataLength);
-
                                                 var frame = new VideoFrame(
                                                     Width, Height, _outputFormat,
-                                                    new ReadOnlyMemory<byte>(data),
+                                                    new ReadOnlyMemory<byte>(Picture(dataPtr, dataLength)),
                                                     timestamp);
 
                                                 OnFrame.Invoke(frame);
@@ -593,7 +637,6 @@ namespace SpawnDev.MultiMedia.Windows
 
         /// <summary>
         /// Maps our VideoPixelFormat to an MF subtype GUID for SetCurrentMediaType.
-        /// null defaults to RGB32 (BGRA) for display compatibility.
         /// </summary>
         private static Guid PixelFormatToMfSubtype(VideoPixelFormat? format) => format switch
         {
@@ -601,8 +644,10 @@ namespace SpawnDev.MultiMedia.Windows
             VideoPixelFormat.I420 => MF.MFVideoFormat_I420,
             VideoPixelFormat.YUY2 => MF.MFVideoFormat_YUY2,
             VideoPixelFormat.BGRA => MF.MFVideoFormat_RGB32,
-            VideoPixelFormat.RGBA => MF.MFVideoFormat_ARGB32,
-            _ => MF.MFVideoFormat_RGB32, // Default: BGRA for display consumers
+            VideoPixelFormat.UYVY => MF.MFVideoFormat_UYVY,
+            VideoPixelFormat.RGB24 => MF.MFVideoFormat_RGB24,
+            VideoPixelFormat.MJPG => MF.MFVideoFormat_MJPG,
+            _ => MF.MFVideoFormat_RGB32, // RGBA too: Windows has red and blue the other way round only
         };
     }
 }

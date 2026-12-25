@@ -30,7 +30,6 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 - A real camera (Creative Senz3D VF0780, plugged in by TJ for it), through Media Foundation, 2.6.3 beside the new state: both 640x360 NV12, 30 pictures a second, none of a wrong size, opened ten times each, no growth.
 
 ### Found on the way, still open
-- `MediaTrackConstraints.Width`, `Height` and `FrameRate` are never looked at for a camera: it runs at the size it starts with (Senz3D: 640x360, also when 1280x720 is asked for). BGRA asked for gives NV12: the source reader is made without its video processing, so it cannot convert.
 - OBS Virtual Camera: its pin is not marked as a capture pin, so it was refused (E_INVALIDARG). Any video pin is tried now. While OBS is not running the grabber is still not connected, and opening it says so; with OBS running it is not tried.
 - The DirectShow loop asks for the current picture at twice the frame rate and hands every picture out about twice (Twitch camera: 95 a second).
 - Screen capture ends when Windows takes the desktop away (a change of the display mode, the secure desktop): it is not opened again.

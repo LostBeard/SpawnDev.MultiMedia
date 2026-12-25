@@ -16,7 +16,11 @@ namespace SpawnDev.MultiMedia.Windows
         public const uint MF_SOURCE_READER_FIRST_VIDEO_STREAM = 0xFFFFFFFC;
         public const uint MF_SOURCE_READER_FIRST_AUDIO_STREAM = 0xFFFFFFFD;
 
+        /// <summary>Lets a source reader convert what the camera gives: MJPG to NV12, YUY2 to RGB32.</summary>
+        public static readonly Guid MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING = new("FB394F3D-CCF1-42EE-BBB3-F9B845D5681D");
+
         // ReadSample stream flags
+        public const uint MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED = 0x00000020;
         public const uint MF_SOURCE_READERF_ENDOFSTREAM = 0x00000010;
         public const uint MF_SOURCE_READERF_STREAMTICK = 0x00000100;
 
