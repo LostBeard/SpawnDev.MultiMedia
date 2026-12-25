@@ -16,5 +16,10 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 - `Marshal.ReleaseComObject` does not take generated objects: use `UniqueComInterfaceMarshaller<T>` for what is made per frame, and `ComObject.FinalRelease()`. A frame path that waits for the garbage collector would hold hundreds of samples: measure the memory over a few thousand frames before and after.
 - Proof: a console app published with Native AOT that encodes and decodes H.264, decodes AAC and plays a tone. Camera and display capture need a PC that has them.
 
+### Found while preparing step 2 (2026-12-24)
+- Decoder: it gave out the coded frame (640x368 for 640x360) with unwritten lines in it. Fixed on lore/visible-picture: `MF_MT_MINIMUM_DISPLAY_APERTURE`.
+- Encoder: `Encode` never releases its input buffer and sample, `DrainOutput` not the 1 MB buffer of a round that gave nothing. They wait for the garbage collector. To fix with the conversion.
+- The numbers to meet, 640x360, 2,000 frames coded and decoded in turn on NV1080: 9.1 s, 8,383,371 bytes coded (SHA-256 begins 439E73514EED760C), 68 MB at most; AAC, 20 times the test track: 84 ms (B880DEC1718FB6DA).
+
 ## Not done
 Linux part: see Docs/linux.md, not looked at for this.

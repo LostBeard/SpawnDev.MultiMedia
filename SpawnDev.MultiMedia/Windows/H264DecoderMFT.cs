@@ -22,6 +22,8 @@ namespace SpawnDev.MultiMedia.Windows
     {
         // CLSID_CMSH264DecoderMFT
         private static readonly Guid ClsidDecoder = new("62CE7E72-4C71-4D20-B15D-452831A87D9D");
+        // MF_MT_MINIMUM_DISPLAY_APERTURE: an MFVideoArea, the part of the frame that is the picture
+        private static readonly Guid MfMinimumDisplayAperture = new("D7388766-18FE-48C6-A177-EE894867C8C4");
         // MF_LOW_LATENCY (the same value as CODECAPI_AVLowLatencyMode)
         private static readonly Guid MfLowLatency = new("9C27891A-ED7A-40E1-88E8-B22727A024EE");
         private const uint MFT_OUTPUT_STREAM_PROVIDES_SAMPLES = 0x100;
@@ -31,6 +33,8 @@ namespace SpawnDev.MultiMedia.Windows
         private bool _disposed;
         private bool _outputTypeSet;
         private int _width, _height, _stride;
+        /// <summary>H.264 codes whole blocks of 16 lines and columns. The picture lies in there at (_left, _top); what is around it was never meant to be seen, and the MFT leaves it unwritten.</summary>
+        private int _left, _top, _codedHeight;
         private uint _outputBufferSize;
         private bool _providesSamples;
 
@@ -170,10 +174,11 @@ namespace SpawnDev.MultiMedia.Windows
                 MF.ThrowOnFailure(_transform.SetOutputType(0, type, 0));
                 var sizeKey = MF.MF_MT_FRAME_SIZE;
                 MF.ThrowOnFailure(type.GetUINT64(ref sizeKey, out var packed));
-                _width = (int)(packed >> 32);
-                _height = (int)(packed & 0xFFFFFFFF);
+                int codedWidth = (int)(packed >> 32);
+                _codedHeight = (int)(packed & 0xFFFFFFFF);
                 var strideKey = MF.MF_MT_DEFAULT_STRIDE;
-                _stride = type.GetUINT32(ref strideKey, out var stride) >= 0 && (int)stride > 0 ? (int)stride : _width;
+                _stride = type.GetUINT32(ref strideKey, out var stride) >= 0 && (int)stride > 0 ? (int)stride : codedWidth;
+                (_left, _top, _width, _height) = VisiblePart(type, codedWidth, _codedHeight);
                 Marshal.ReleaseComObject(type);
 
                 MF.ThrowOnFailure(_transform.GetOutputStreamInfo(0, out var info));
@@ -184,6 +189,20 @@ namespace SpawnDev.MultiMedia.Windows
             }
         }
 
+        /// <summary>The picture within the coded frame: 640x360 is coded as 640x368, 1920x1080 as 1920x1088. All of the frame when the type names no part of it.</summary>
+        private static unsafe (int Left, int Top, int Width, int Height) VisiblePart(IMFMediaType type, int codedWidth, int codedHeight)
+        {
+            // MFVideoArea: two MFOffset (WORD fraction, SHORT whole) and a SIZE
+            var key = MfMinimumDisplayAperture; var area = stackalloc byte[16];
+            if (type.GetBlob(ref key, (IntPtr)area, 16, out var size) >= 0 && size == 16)
+            {
+                int left = *(short*)(area + 2), top = *(short*)(area + 6), width = *(int*)(area + 8), height = *(int*)(area + 12);
+                // NV12 has one colour value for 2x2 points: a part that begins at an odd one cannot be cut out
+                if (left >= 0 && top >= 0 && width > 0 && height > 0 && left + width <= codedWidth && top + height <= codedHeight && ((left | top) & 1) == 0) return (left, top, width, height);
+            }
+            return (0, 0, codedWidth, codedHeight);
+        }
+
         /// <summary>Copies the decoded picture out of the sample as packed NV12 (the MFT's rows may be padded to its stride).</summary>
         private VideoFrame ReadFrame(IMFSample sample, long timestamp100ns)
         {
@@ -192,27 +211,18 @@ namespace SpawnDev.MultiMedia.Windows
             try
             {
                 var packed = new byte[_width * _height * 3 / 2];
-                // Layout in the buffer: Y rows at _stride bytes, then the interleaved UV rows at the same stride. The decoder's surface may be taller than the
-                // picture (a 1080-line picture is decoded into 1088 lines), so the UV plane starts after the PADDED Y plane; its height follows from the length.
-                var surfaceRows = Math.Max(_height, length * 2 / (3 * _stride));
-                if (_stride == _width && surfaceRows == _height)
+                // Layout in the buffer: Y rows at _stride bytes, then the interleaved UV rows at the same stride. The surface may be taller than the coded frame, so the UV plane
+                // starts after the PADDED Y plane; its height follows from the length.
+                var surfaceRows = Math.Max(_codedHeight, length * 2 / (3 * _stride));
+                if (_stride == _width && surfaceRows == _height && length >= packed.Length)
                 {
-                    Marshal.Copy(pData, packed, 0, Math.Min(packed.Length, length));
+                    Marshal.Copy(pData, packed, 0, packed.Length);
                 }
                 else
                 {
-                    var row = new byte[_width];
-                    for (var y = 0; y < _height; y++)
-                    {
-                        Marshal.Copy(pData + y * _stride, row, 0, _width);
-                        Buffer.BlockCopy(row, 0, packed, y * _width, _width);
-                    }
-                    var uvBase = _stride * surfaceRows;
-                    for (var y = 0; y < _height / 2; y++)
-                    {
-                        Marshal.Copy(pData + uvBase + y * _stride, row, 0, _width);
-                        Buffer.BlockCopy(row, 0, packed, _width * _height + y * _width, _width);
-                    }
+                    var uv = pData + _stride * surfaceRows;
+                    for (var y = 0; y < _height; y++) Marshal.Copy(pData + (_top + y) * _stride + _left, packed, y * _width, _width);
+                    for (var y = 0; y < _height / 2; y++) Marshal.Copy(uv + (_top / 2 + y) * _stride + _left, packed, _width * (_height + y), _width);
                 }
                 sample.GetSampleTime(out var time);
                 return new VideoFrame(_width, _height, VideoPixelFormat.NV12, packed, time != 0 ? time : timestamp100ns);

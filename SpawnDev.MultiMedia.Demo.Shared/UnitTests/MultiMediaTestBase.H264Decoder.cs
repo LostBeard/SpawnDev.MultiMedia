@@ -39,6 +39,35 @@ namespace SpawnDev.MultiMedia.Demo.Shared.UnitTests
             await Task.CompletedTask;
         }
 
+        /// <summary>
+        /// H.264 codes whole blocks of 16 lines, and most pictures are not that tall: 640x360 is coded as 640x368, 1920x1080 as 1920x1088. The decoder gave those lines out until 2.6.3, with whatever was in memory in them.
+        /// Every row has to look like the source, the last ones above all.
+        /// </summary>
+        [TestMethod]
+        public async Task H264Decoder_ReturnsThePictureWithoutTheCodersPadding()
+        {
+            if (OperatingSystem.IsBrowser() || !OperatingSystem.IsWindows()) return;
+            foreach (var (width, height) in new[] { (640, 360), (1920, 1080), (854, 480), (320, 180), (322, 182), (320, 240) }) RunPaddingTest(width, height);
+            await Task.CompletedTask;
+        }
+
+        [SupportedOSPlatform("windows")]
+        private static void RunPaddingTest(int width, int height)
+        {
+            using var encoder = VideoEncoderFactory.CreateH264(width, height, 30, 4_000_000); using var decoder = VideoDecoderFactory.CreateH264();
+            var source = BuildPatternNV12(width, height, 0); var decoded = new List<VideoFrame>();
+            for (var i = 0; i < 12; i++) if (encoder.Encode(source, i * 333_333L, 333_333L) is { } unit) decoded.AddRange(decoder.Decode(unit, i * 333_333L));
+            if (decoded.Count == 0) throw new Exception($"{width}x{height}: no picture came back");
+            foreach (var picture in decoded)
+                if (picture.Width != width || picture.Height != height || picture.Data.Length != width * height * 3 / 2) throw new Exception($"{width}x{height} came back as {picture.Width}x{picture.Height}, {picture.Data.Length} bytes");
+            var got = decoded[^1].Data.Span;
+            for (var row = 0; row < height * 3 / 2; row++)
+            {
+                double off = 0; for (var x = 0; x < width; x++) off += Math.Abs(got[row * width + x] - source[row * width + x]);
+                if (off / width > 14) throw new Exception($"{width}x{height}: row {(row < height ? $"{row} of the picture" : $"{row - height} of the colour")} is off by {off / width:0.0} levels on average");
+            }
+        }
+
         [SupportedOSPlatform("windows")]
         private static void RunH264DecoderRoundTrip()
         {
