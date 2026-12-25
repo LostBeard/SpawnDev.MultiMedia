@@ -39,10 +39,7 @@ namespace SpawnDev.MultiMedia.Windows
         public WindowsAudioPlayer()
         {
             // Get default render device
-            var clsid = WASAPI.CLSID_MMDeviceEnumerator;
-            var iid = typeof(IMMDeviceEnumerator).GUID;
-            MF.ThrowOnFailure(WASAPI.CoCreateInstance(ref clsid, IntPtr.Zero, WASAPI.CLSCTX_ALL, ref iid, out var enumObj));
-            var enumerator = (IMMDeviceEnumerator)enumObj;
+            var enumerator = Com.Create<IMMDeviceEnumerator>(WASAPI.CLSID_MMDeviceEnumerator, WASAPI.CLSCTX_ALL);
 
             try
             {
@@ -50,13 +47,13 @@ namespace SpawnDev.MultiMedia.Windows
             }
             finally
             {
-                Marshal.ReleaseComObject(enumerator);
+                Com.Release(enumerator);
             }
 
             // Activate IAudioClient
-            var iidAudioClient = typeof(IAudioClient).GUID;
+            var iidAudioClient = WASAPI.IID_IAudioClient;
             MF.ThrowOnFailure(_device.Activate(ref iidAudioClient, WASAPI.CLSCTX_ALL, IntPtr.Zero, out var clientObj));
-            _audioClient = (IAudioClient)clientObj;
+            _audioClient = Com.Take<IAudioClient>(clientObj);
 
             // Get mix format
             MF.ThrowOnFailure(_audioClient.GetMixFormat(out _mixFormatPtr));
@@ -73,9 +70,9 @@ namespace SpawnDev.MultiMedia.Windows
             MF.ThrowOnFailure(_audioClient.GetBufferSize(out _bufferFrameCount));
 
             // Get render client
-            var iidRender = typeof(IAudioRenderClient).GUID;
+            var iidRender = WASAPI.IID_IAudioRenderClient;
             MF.ThrowOnFailure(_audioClient.GetService(ref iidRender, out var renderObj));
-            _renderClient = (IAudioRenderClient)renderObj;
+            _renderClient = Com.Take<IAudioRenderClient>(renderObj);
         }
 
         public void Play(IAudioTrack track)
@@ -175,9 +172,9 @@ namespace SpawnDev.MultiMedia.Windows
 
             Stop();
 
-            if (_renderClient != null) { Marshal.ReleaseComObject(_renderClient); _renderClient = null; }
-            if (_audioClient != null) { Marshal.ReleaseComObject(_audioClient); _audioClient = null; }
-            if (_device != null) { Marshal.ReleaseComObject(_device); _device = null; }
+            if (_renderClient != null) { Com.Release(_renderClient); _renderClient = null; }
+            if (_audioClient != null) { Com.Release(_audioClient); _audioClient = null; }
+            if (_device != null) { Com.Release(_device); _device = null; }
             if (_mixFormatPtr != IntPtr.Zero) { Marshal.FreeCoTaskMem(_mixFormatPtr); _mixFormatPtr = IntPtr.Zero; }
         }
     }

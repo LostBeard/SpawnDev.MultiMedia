@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SpawnDev.MultiMedia.Windows
 {
@@ -14,6 +15,11 @@ namespace SpawnDev.MultiMedia.Windows
         public const uint CLSCTX_ALL = 0x17;
         public const uint STGM_READ = 0x00000000;
         public const uint DEVICE_STATE_ACTIVE = 0x00000001;
+
+        // What a device and an audio client are asked for
+        public static readonly Guid IID_IAudioClient = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2");
+        public static readonly Guid IID_IAudioCaptureClient = new("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
+        public static readonly Guid IID_IAudioRenderClient = new("F294ACFC-3146-4483-A7BF-ADDCA7C260E2");
 
         // Stream flags
         public const uint AUDCLNT_STREAMFLAGS_EVENTCALLBACK = 0x00040000;
@@ -34,14 +40,6 @@ namespace SpawnDev.MultiMedia.Windows
 
         public static readonly Guid KSDATAFORMAT_SUBTYPE_PCM =
             new("00000001-0000-0010-8000-00AA00389B71");
-
-        [DllImport("ole32.dll", ExactSpelling = true)]
-        public static extern int CoCreateInstance(
-            [In] ref Guid rclsid,
-            IntPtr pUnkOuter,
-            uint dwClsContext,
-            [In] ref Guid riid,
-            [MarshalAs(UnmanagedType.Interface)] out object ppv);
     }
 
     internal enum EDataFlow : uint
@@ -72,7 +70,7 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct PROPVARIANT
+    internal partial struct PROPVARIANT
     {
         public ushort vt;
         public ushort wReserved1;
@@ -93,8 +91,8 @@ namespace SpawnDev.MultiMedia.Windows
             PropVariantClear(ref this);
         }
 
-        [DllImport("ole32.dll", ExactSpelling = true)]
-        private static extern int PropVariantClear(ref PROPVARIANT pvar);
+        [LibraryImport("ole32.dll")]
+        private static partial int PropVariantClear(ref PROPVARIANT pvar);
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -110,74 +108,69 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     // COM Interface: IMMDeviceEnumerator
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMMDeviceEnumerator
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
+    internal partial interface IMMDeviceEnumerator
     {
         [PreserveSig] int EnumAudioEndpoints(
             EDataFlow dataFlow,
             uint dwStateMask,
-            [MarshalAs(UnmanagedType.Interface)] out IMMDeviceCollection ppDevices);
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMMDeviceCollection>))] out IMMDeviceCollection ppDevices);
 
         [PreserveSig] int GetDefaultAudioEndpoint(
             EDataFlow dataFlow,
             ERole role,
-            [MarshalAs(UnmanagedType.Interface)] out IMMDevice ppEndpoint);
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMMDevice>))] out IMMDevice ppEndpoint);
 
         [PreserveSig] int GetDevice(
-            [MarshalAs(UnmanagedType.LPWStr)] string pwstrId,
-            [MarshalAs(UnmanagedType.Interface)] out IMMDevice ppDevice);
+            string pwstrId,
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMMDevice>))] out IMMDevice ppDevice);
 
         [PreserveSig] int RegisterEndpointNotificationCallback(IntPtr pClient);
         [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr pClient);
     }
 
     // COM Interface: IMMDeviceCollection
-    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMMDeviceCollection
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+    internal partial interface IMMDeviceCollection
     {
         [PreserveSig] int GetCount(out uint pcDevices);
-        [PreserveSig] int Item(uint nDevice, [MarshalAs(UnmanagedType.Interface)] out IMMDevice ppDevice);
+        [PreserveSig] int Item(uint nDevice, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMMDevice>))] out IMMDevice ppDevice);
     }
 
     // COM Interface: IMMDevice
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMMDevice
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("D666063F-1587-4E43-81F1-B948E807363F")]
+    internal partial interface IMMDevice
     {
         [PreserveSig] int Activate(
-            [In] ref Guid iid,
+            ref Guid iid,
             uint dwClsCtx,
             IntPtr pActivationParams,
-            [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+            out IntPtr ppInterface);
 
         [PreserveSig] int OpenPropertyStore(
             uint stgmAccess,
-            [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ppProperties);
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IPropertyStore>))] out IPropertyStore ppProperties);
 
         [PreserveSig] int GetId(
-            [MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
+            out string ppstrId);
 
         [PreserveSig] int GetState(out uint pdwState);
     }
 
     // COM Interface: IPropertyStore
-    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IPropertyStore
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+    internal partial interface IPropertyStore
     {
         [PreserveSig] int GetCount(out uint cProps);
         [PreserveSig] int GetAt(uint iProp, out PROPERTYKEY pkey);
-        [PreserveSig] int GetValue([In] ref PROPERTYKEY key, out PROPVARIANT pv);
-        [PreserveSig] int SetValue([In] ref PROPERTYKEY key, [In] ref PROPVARIANT propvar);
+        [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
+        [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT propvar);
         [PreserveSig] int Commit();
     }
 
     // COM Interface: IAudioClient
-    [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IAudioClient
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2")]
+    internal partial interface IAudioClient
     {
         [PreserveSig] int Initialize(
             AUDCLNT_SHAREMODE ShareMode,
@@ -208,14 +201,13 @@ namespace SpawnDev.MultiMedia.Windows
         [PreserveSig] int SetEventHandle(IntPtr eventHandle);
 
         [PreserveSig] int GetService(
-            [In] ref Guid riid,
-            [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
+            ref Guid riid,
+            out IntPtr ppv);
     }
 
     // COM Interface: IAudioCaptureClient
-    [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IAudioCaptureClient
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317")]
+    internal partial interface IAudioCaptureClient
     {
         [PreserveSig] int GetBuffer(
             out IntPtr ppData,
@@ -229,9 +221,8 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     // COM Interface: IAudioRenderClient (for audio playback)
-    [ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"),
-     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IAudioRenderClient
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2")]
+    internal partial interface IAudioRenderClient
     {
         [PreserveSig] int GetBuffer(uint NumFramesRequested, out IntPtr ppData);
         [PreserveSig] int ReleaseBuffer(uint NumFramesWritten, uint dwFlags);

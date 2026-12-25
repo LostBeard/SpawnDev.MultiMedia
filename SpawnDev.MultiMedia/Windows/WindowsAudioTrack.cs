@@ -70,9 +70,9 @@ namespace SpawnDev.MultiMedia.Windows
             track._device = device;
 
             // Activate IAudioClient
-            var iidAudioClient = typeof(IAudioClient).GUID;
+            var iidAudioClient = WASAPI.IID_IAudioClient;
             MF.ThrowOnFailure(device.Activate(ref iidAudioClient, WASAPI.CLSCTX_ALL, IntPtr.Zero, out var clientObj));
-            track._audioClient = (IAudioClient)clientObj;
+            track._audioClient = Com.Take<IAudioClient>(clientObj);
 
             // Get the mix format (device's native format in shared mode)
             MF.ThrowOnFailure(track._audioClient.GetMixFormat(out track._mixFormatPtr));
@@ -98,9 +98,9 @@ namespace SpawnDev.MultiMedia.Windows
             track._audioClient.SetEventHandle(track._captureEvent.SafeWaitHandle.DangerousGetHandle());
 
             // Get capture client
-            var iidCapture = typeof(IAudioCaptureClient).GUID;
+            var iidCapture = WASAPI.IID_IAudioCaptureClient;
             MF.ThrowOnFailure(track._audioClient.GetService(ref iidCapture, out var captureObj));
-            track._captureClient = (IAudioCaptureClient)captureObj;
+            track._captureClient = Com.Take<IAudioCaptureClient>(captureObj);
 
             // Start capture
             MF.ThrowOnFailure(track._audioClient.Start());
@@ -253,17 +253,17 @@ namespace SpawnDev.MultiMedia.Windows
 
             if (_captureClient != null)
             {
-                Marshal.ReleaseComObject(_captureClient);
+                Com.Release(_captureClient);
                 _captureClient = null;
             }
             if (_audioClient != null)
             {
-                Marshal.ReleaseComObject(_audioClient);
+                Com.Release(_audioClient);
                 _audioClient = null;
             }
             if (_device != null)
             {
-                Marshal.ReleaseComObject(_device);
+                Com.Release(_device);
                 _device = null;
             }
             if (_mixFormatPtr != IntPtr.Zero)

@@ -317,15 +317,10 @@ namespace SpawnDev.MultiMedia.Windows
 
             try
             {
-                var clsid = WASAPI.CLSID_MMDeviceEnumerator;
-                var iid = typeof(IMMDeviceEnumerator).GUID;
-                int hr = WASAPI.CoCreateInstance(ref clsid, IntPtr.Zero, WASAPI.CLSCTX_ALL, ref iid, out var enumObj);
-                if (hr < 0) return result.ToArray();
-
-                var enumerator = (IMMDeviceEnumerator)enumObj;
+                var enumerator = Com.Create<IMMDeviceEnumerator>(WASAPI.CLSID_MMDeviceEnumerator, WASAPI.CLSCTX_ALL);      // without a sound system it throws, and the list stays empty
                 try
                 {
-                    hr = enumerator.EnumAudioEndpoints(dataFlow, WASAPI.DEVICE_STATE_ACTIVE, out var collection);
+                    int hr = enumerator.EnumAudioEndpoints(dataFlow, WASAPI.DEVICE_STATE_ACTIVE, out var collection);
                     if (hr < 0) return result.ToArray();
 
                     try
