@@ -38,10 +38,7 @@ namespace SpawnDev.MultiMedia.Windows
         public WindowsAacDecoder(byte[] audioSpecificConfig, int sampleRate, int channels)
         {
             MediaFoundationRuntime.EnsureStarted();
-            var clsid = ClsidAacDecoder;
-            var iid = typeof(IMFTransform).GUID;
-            MF.ThrowOnFailure(H264MFT.CoCreateInstance(ref clsid, IntPtr.Zero, H264MFT.CLSCTX_INPROC_SERVER, ref iid, out var unk));
-            _transform = (IMFTransform)unk;
+            _transform = Com.Create<IMFTransform>(ClsidAacDecoder);
             try
             {
                 MF.ThrowOnFailure(MF.MFCreateMediaType(out var inType));
@@ -69,7 +66,7 @@ namespace SpawnDev.MultiMedia.Windows
                     finally { h.Free(); }
                     MF.ThrowOnFailure(_transform.SetInputType(0, inType, 0));
                 }
-                finally { Marshal.ReleaseComObject(inType); }
+                finally { Com.Release(inType); }
 
                 ChooseFloatOutput();
                 MF.ThrowOnFailure(_transform.ProcessMessage(H264MFT.MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, UIntPtr.Zero));
@@ -102,7 +99,7 @@ namespace SpawnDev.MultiMedia.Windows
                     _providesSamples = (info.dwFlags & MFT_OUTPUT_STREAM_PROVIDES_SAMPLES) != 0;
                     return;
                 }
-                finally { Marshal.ReleaseComObject(type); }
+                finally { Com.Release(type); }
             }
         }
 
@@ -128,8 +125,8 @@ namespace SpawnDev.MultiMedia.Windows
                     Drain(output);
                     hr = _transform.ProcessInput(0, sample, 0);
                 }
-                Marshal.ReleaseComObject(sample);
-                Marshal.ReleaseComObject(buffer);
+                Com.Release(sample);
+                Com.Release(buffer);
                 MF.ThrowOnFailure(hr);
             }
             Drain(output);
@@ -161,14 +158,14 @@ namespace SpawnDev.MultiMedia.Windows
                     MF.ThrowOnFailure(outSample.AddBuffer(outBuffer));
                 }
                 var data = new H264MFT.MFT_OUTPUT_DATA_BUFFER[1];
-                data[0].pSample = outSample != null ? Marshal.GetIUnknownForObject(outSample) : IntPtr.Zero;
-                var hr = _transform!.ProcessOutput(0, 1, data, out _);
+                data[0].pSample = outSample != null ? Com.Pointer(outSample) : IntPtr.Zero;
+                var hr = _transform!.ProcessOutput(0, 1, ref data[0], out _);
                 var returned = data[0].pSample;
                 try
                 {
                     if (hr == H264MFT.MF_E_TRANSFORM_NEED_MORE_INPUT) return;
                     MF.ThrowOnFailure(hr);
-                    var done = outSample ?? (IMFSample)Marshal.GetObjectForIUnknown(returned);
+                    var done = outSample ?? Com.Wrap<IMFSample>(returned);
                     MF.ThrowOnFailure(done.ConvertToContiguousBuffer(out var contiguous));
                     MF.ThrowOnFailure(contiguous.Lock(out var p, out _, out var length));
                     try
@@ -180,15 +177,15 @@ namespace SpawnDev.MultiMedia.Windows
                     finally
                     {
                         contiguous.Unlock();
-                        Marshal.ReleaseComObject(contiguous);
-                        if (outSample == null) Marshal.ReleaseComObject(done);
+                        Com.Release(contiguous);
+                        if (outSample == null) Com.Release(done);
                     }
                 }
                 finally
                 {
                     if (returned != IntPtr.Zero) Marshal.Release(returned);
-                    if (outSample != null) Marshal.ReleaseComObject(outSample);
-                    if (outBuffer != null) Marshal.ReleaseComObject(outBuffer);
+                    if (outSample != null) Com.Release(outSample);
+                    if (outBuffer != null) Com.Release(outBuffer);
                 }
             }
         }
@@ -215,7 +212,7 @@ namespace SpawnDev.MultiMedia.Windows
                     _transform.ProcessMessage(H264MFT.MFT_MESSAGE_NOTIFY_END_STREAMING, UIntPtr.Zero);
                 }
                 catch { /* best-effort teardown */ }
-                Marshal.ReleaseComObject(_transform);
+                Com.Release(_transform);
                 _transform = null;
             }
         }

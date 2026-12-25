@@ -47,17 +47,14 @@ namespace SpawnDev.MultiMedia.Windows
         public H264DecoderMFT()
         {
             MediaFoundationRuntime.EnsureStarted();
-            var clsid = ClsidDecoder;
-            var iid = typeof(IMFTransform).GUID;
-            MF.ThrowOnFailure(H264MFT.CoCreateInstance(ref clsid, IntPtr.Zero, H264MFT.CLSCTX_INPROC_SERVER, ref iid, out var unk));
-            _transform = (IMFTransform)unk;
+            _transform = Com.Create<IMFTransform>(ClsidDecoder);
 
             // Low latency: no reordering buffer, a frame out as soon as it is decoded.
             if (_transform.GetAttributes(out var attributes) >= 0 && attributes != null)
             {
                 var key = MfLowLatency;
                 attributes.SetUINT32(ref key, 1);
-                Marshal.ReleaseComObject(attributes);
+                Com.Release(attributes);
             }
 
             // The input type is what the decoder needs first: H.264. The output type follows once the SPS has been seen.
@@ -69,7 +66,7 @@ namespace SpawnDev.MultiMedia.Windows
             var interlace = H264MFT.MF_MT_INTERLACE_MODE;
             MF.ThrowOnFailure(inType.SetUINT32(ref interlace, H264MFT.MFVideoInterlace_Progressive));
             MF.ThrowOnFailure(_transform.SetInputType(0, inType, 0));
-            Marshal.ReleaseComObject(inType);
+            Com.Release(inType);
 
             MF.ThrowOnFailure(_transform.ProcessMessage(H264MFT.MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, UIntPtr.Zero));
             MF.ThrowOnFailure(_transform.ProcessMessage(H264MFT.MFT_MESSAGE_NOTIFY_START_OF_STREAM, UIntPtr.Zero));
@@ -98,8 +95,8 @@ namespace SpawnDev.MultiMedia.Windows
             MF.ThrowOnFailure(sample.SetSampleTime(timestamp100ns));
 
             var hr = _transform!.ProcessInput(0, sample, 0);
-            Marshal.ReleaseComObject(sample);
-            Marshal.ReleaseComObject(buffer);
+            Com.Release(sample);
+            Com.Release(buffer);
             // A decoder that is full asks to be drained first; draining below makes room, then the unit is offered again by the caller's next call.
             if (hr != unchecked((int)0xC00D6D75) /* MF_E_NOTACCEPTING */) MF.ThrowOnFailure(hr);
 
@@ -122,23 +119,23 @@ namespace SpawnDev.MultiMedia.Windows
 
                 var output = new H264MFT.MFT_OUTPUT_DATA_BUFFER[1];
                 output[0].dwStreamID = 0;
-                output[0].pSample = outSample != null ? Marshal.GetIUnknownForObject(outSample) : IntPtr.Zero;
-                var hr = _transform!.ProcessOutput(0, 1, output, out _);
+                output[0].pSample = outSample != null ? Com.Pointer(outSample) : IntPtr.Zero;
+                var hr = _transform!.ProcessOutput(0, 1, ref output[0], out _);
                 var returned = output[0].pSample;
 
                 if (hr == H264MFT.MF_E_TRANSFORM_NEED_MORE_INPUT)
                 {
                     if (returned != IntPtr.Zero) Marshal.Release(returned);
-                    if (outSample != null) Marshal.ReleaseComObject(outSample);
-                    if (outBuffer != null) Marshal.ReleaseComObject(outBuffer);
+                    if (outSample != null) Com.Release(outSample);
+                    if (outBuffer != null) Com.Release(outBuffer);
                     return;
                 }
                 if (hr == H264MFT.MF_E_TRANSFORM_STREAM_CHANGE || hr == MF_E_TRANSFORM_TYPE_NOT_SET)
                 {
                     // The SPS has been parsed (or the stream changed): choose NV12 as the output type, learn the size, and ask again.
                     if (returned != IntPtr.Zero) Marshal.Release(returned);
-                    if (outSample != null) Marshal.ReleaseComObject(outSample);
-                    if (outBuffer != null) Marshal.ReleaseComObject(outBuffer);
+                    if (outSample != null) Com.Release(outSample);
+                    if (outBuffer != null) Com.Release(outBuffer);
                     // No output type yet means the decoder has not seen a parameter set: it needs more input, not an error.
                     if (!ChooseOutputType()) return;
                     continue;
@@ -146,7 +143,7 @@ namespace SpawnDev.MultiMedia.Windows
                 MF.ThrowOnFailure(hr);
 
                 // The sample the MFT filled: ours, or one it provided itself.
-                IMFSample done = outSample ?? (IMFSample)Marshal.GetObjectForIUnknown(returned);
+                IMFSample done = outSample ?? Com.Wrap<IMFSample>(returned);
                 try
                 {
                     frames.Add(ReadFrame(done, timestamp100ns));
@@ -154,8 +151,8 @@ namespace SpawnDev.MultiMedia.Windows
                 finally
                 {
                     if (returned != IntPtr.Zero) Marshal.Release(returned);
-                    Marshal.ReleaseComObject(done);
-                    if (outBuffer != null) Marshal.ReleaseComObject(outBuffer);
+                    Com.Release(done);
+                    if (outBuffer != null) Com.Release(outBuffer);
                 }
             }
         }
@@ -169,7 +166,7 @@ namespace SpawnDev.MultiMedia.Windows
                 if (hr < 0) return false;
                 var sub = MF.MF_MT_SUBTYPE;
                 type.GetGUID(ref sub, out var subtype);
-                if (subtype != MF.MFVideoFormat_NV12) { Marshal.ReleaseComObject(type); continue; }
+                if (subtype != MF.MFVideoFormat_NV12) { Com.Release(type); continue; }
 
                 MF.ThrowOnFailure(_transform.SetOutputType(0, type, 0));
                 var sizeKey = MF.MF_MT_FRAME_SIZE;
@@ -179,7 +176,7 @@ namespace SpawnDev.MultiMedia.Windows
                 var strideKey = MF.MF_MT_DEFAULT_STRIDE;
                 _stride = type.GetUINT32(ref strideKey, out var stride) >= 0 && (int)stride > 0 ? (int)stride : codedWidth;
                 (_left, _top, _width, _height) = VisiblePart(type, codedWidth, _codedHeight);
-                Marshal.ReleaseComObject(type);
+                Com.Release(type);
 
                 MF.ThrowOnFailure(_transform.GetOutputStreamInfo(0, out var info));
                 _outputBufferSize = info.cbSize;
@@ -230,7 +227,7 @@ namespace SpawnDev.MultiMedia.Windows
             finally
             {
                 contiguous.Unlock();
-                Marshal.ReleaseComObject(contiguous);
+                Com.Release(contiguous);
             }
         }
 
@@ -246,7 +243,7 @@ namespace SpawnDev.MultiMedia.Windows
                     _transform.ProcessMessage(H264MFT.MFT_MESSAGE_NOTIFY_END_STREAMING, UIntPtr.Zero);
                 }
                 catch { /* best-effort teardown */ }
-                Marshal.ReleaseComObject(_transform);
+                Com.Release(_transform);
                 _transform = null;
             }
         }

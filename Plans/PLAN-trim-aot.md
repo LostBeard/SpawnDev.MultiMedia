@@ -21,5 +21,11 @@ TJ, 2026-12-24: AOT and trim support in our libraries is the aim wherever it is 
 - Encoder: `Encode` never releases its input buffer and sample, `DrainOutput` not the 1 MB buffer of a round that gave nothing. They wait for the garbage collector. To fix with the conversion.
 - The numbers to meet, 640x360, 2,000 frames coded and decoded in turn on NV1080: 9.1 s, 8,383,371 bytes coded (SHA-256 begins 439E73514EED760C), 68 MB at most; AAC, 20 times the test track: 84 ms (B880DEC1718FB6DA).
 
+### Where step 2 stands (lore/generated-com, 2026-12-24)
+- DONE: Media Foundation with the H.264 encoder and decoder and AAC. 30 warnings are 7. `Windows/Com.cs` holds how objects are wrapped, passed on and let go. The encoder releases its inputs.
+- Against the numbers above: every coded byte the same (439E73514EED760C, AAC B880DEC1718FB6DA), 8.8 s instead of 9.6 measured right before it, 57 MB at most instead of 68. All 184 tests right.
+- The Media Foundation CAMERA path (`WindowsVideoTrack`, `WindowsMediaDevices`) went over with it and is NOT TESTED: NV1080 has no camera. Before a release: list, open, read frames and close a camera on a PC that has one (`DemoConsole capture-stress`).
+- OPEN: WASAPI, DXGI, DirectShow (`Com.Release` still knows the built-in kind for them), then `IsAotCompatible` and a run with Native AOT, which needs the VC linker.
+
 ## Not done
 Linux part: see Docs/linux.md, not looked at for this.

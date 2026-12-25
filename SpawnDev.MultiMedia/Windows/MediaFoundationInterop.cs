@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SpawnDev.MultiMedia.Windows
 {
@@ -6,7 +7,7 @@ namespace SpawnDev.MultiMedia.Windows
     /// MediaFoundation COM interop definitions for camera capture.
     /// Zero external NuGet dependencies - pure P/Invoke.
     /// </summary>
-    internal static class MF
+    internal static partial class MF
     {
         // MF version constant
         public const uint MF_VERSION = 0x00020070;
@@ -18,6 +19,8 @@ namespace SpawnDev.MultiMedia.Windows
         // ReadSample stream flags
         public const uint MF_SOURCE_READERF_ENDOFSTREAM = 0x00000010;
         public const uint MF_SOURCE_READERF_STREAMTICK = 0x00000100;
+
+        public static readonly Guid IID_IMFMediaSource = new("279A808D-AEC7-40C8-9C6B-A6B492C78A66");
 
         // Attribute GUIDs
         public static readonly Guid MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE =
@@ -79,34 +82,34 @@ namespace SpawnDev.MultiMedia.Windows
             new("00000015-0000-0010-8000-00AA00389B71");
 
         // P/Invoke - mfplat.dll
-        [DllImport("mfplat.dll", ExactSpelling = true)]
-        public static extern int MFStartup(uint version, uint dwFlags);
+        [LibraryImport("mfplat.dll")]
+        public static partial int MFStartup(uint version, uint dwFlags);
 
-        [DllImport("mfplat.dll", ExactSpelling = true)]
-        public static extern int MFShutdown();
+        [LibraryImport("mfplat.dll")]
+        public static partial int MFShutdown();
 
-        [DllImport("mfplat.dll", ExactSpelling = true)]
-        public static extern int MFCreateAttributes(
-            [MarshalAs(UnmanagedType.Interface)] out IMFAttributes ppMFAttributes,
+        [LibraryImport("mfplat.dll")]
+        public static partial int MFCreateAttributes(
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFAttributes>))] out IMFAttributes ppMFAttributes,
             uint cInitialSize);
 
-        [DllImport("mfplat.dll", ExactSpelling = true)]
-        public static extern int MFCreateMediaType(
-            [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppMFType);
+        [LibraryImport("mfplat.dll")]
+        public static partial int MFCreateMediaType(
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppMFType);
 
         // P/Invoke - mf.dll
-        [DllImport("mf.dll", ExactSpelling = true)]
-        public static extern int MFEnumDeviceSources(
-            [MarshalAs(UnmanagedType.Interface)] IMFAttributes pAttributes,
+        [LibraryImport("mf.dll")]
+        public static partial int MFEnumDeviceSources(
+            IMFAttributes pAttributes,
             out IntPtr pppSourceActivate,
             out uint pcSourceActivate);
 
         // P/Invoke - mfreadwrite.dll
-        [DllImport("mfreadwrite.dll", ExactSpelling = true)]
-        public static extern int MFCreateSourceReaderFromMediaSource(
-            [MarshalAs(UnmanagedType.Interface)] IMFMediaSource pMediaSource,
-            [MarshalAs(UnmanagedType.Interface)] IMFAttributes? pAttributes,
-            [MarshalAs(UnmanagedType.Interface)] out IMFSourceReader ppSourceReader);
+        [LibraryImport("mfreadwrite.dll")]
+        public static partial int MFCreateSourceReaderFromMediaSource(
+            IMFMediaSource pMediaSource,
+            IMFAttributes? pAttributes,
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFSourceReader>))] out IMFSourceReader ppSourceReader);
 
         // Helper: HRESULT check
         public static void ThrowOnFailure(int hr)
@@ -164,131 +167,66 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     // COM Interface: IMFAttributes
-    [ComImport, Guid("2CD2D921-C447-44A7-A13C-4ADABFC247E3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFAttributes
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("2CD2D921-C447-44A7-A13C-4ADABFC247E3")]
+    internal partial interface IMFAttributes
     {
         // We only declare the methods we use. COM vtable slots must be in order.
         // Methods 0-2 (IUnknown) are implicit.
-        [PreserveSig] int GetItem([In] ref Guid guidKey, IntPtr pValue);
-        [PreserveSig] int GetItemType([In] ref Guid guidKey, out uint pType);
-        [PreserveSig] int CompareItem([In] ref Guid guidKey, IntPtr Value, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] int Compare([MarshalAs(UnmanagedType.Interface)] IMFAttributes pTheirs, uint MatchType, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] int GetUINT32([In] ref Guid guidKey, out uint punValue);
-        [PreserveSig] int GetUINT64([In] ref Guid guidKey, out long punValue);
-        [PreserveSig] int GetDouble([In] ref Guid guidKey, out double pfValue);
-        [PreserveSig] int GetGUID([In] ref Guid guidKey, out Guid pguidValue);
-        [PreserveSig] int GetStringLength([In] ref Guid guidKey, out uint pcchLength);
-        [PreserveSig] int GetString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pwszValue, uint cchBufSize, out uint pcchLength);
-        [PreserveSig] int GetAllocatedString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] out string ppwszValue, out uint pcchLength);
-        [PreserveSig] int GetBlobSize([In] ref Guid guidKey, out uint pcbBlobSize);
-        [PreserveSig] int GetBlob([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize, out uint pcbBlobSize);
-        [PreserveSig] int GetAllocatedBlob([In] ref Guid guidKey, out IntPtr ppBuf, out uint pcbSize);
-        [PreserveSig] int GetUnknown([In] ref Guid guidKey, [In] ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
-        [PreserveSig] int SetItem([In] ref Guid guidKey, IntPtr Value);
-        [PreserveSig] int DeleteItem([In] ref Guid guidKey);
+        [PreserveSig] int GetItem(ref Guid guidKey, IntPtr pValue);
+        [PreserveSig] int GetItemType(ref Guid guidKey, out uint pType);
+        [PreserveSig] int CompareItem(ref Guid guidKey, IntPtr Value, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
+        [PreserveSig] int Compare(IMFAttributes pTheirs, uint MatchType, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
+        [PreserveSig] int GetUINT32(ref Guid guidKey, out uint punValue);
+        [PreserveSig] int GetUINT64(ref Guid guidKey, out long punValue);
+        [PreserveSig] int GetDouble(ref Guid guidKey, out double pfValue);
+        [PreserveSig] int GetGUID(ref Guid guidKey, out Guid pguidValue);
+        [PreserveSig] int GetStringLength(ref Guid guidKey, out uint pcchLength);
+        [PreserveSig] int GetString(ref Guid guidKey, IntPtr pwszValue, uint cchBufSize, out uint pcchLength);
+        [PreserveSig] int GetAllocatedString(ref Guid guidKey, out string ppwszValue, out uint pcchLength);
+        [PreserveSig] int GetBlobSize(ref Guid guidKey, out uint pcbBlobSize);
+        [PreserveSig] int GetBlob(ref Guid guidKey, IntPtr pBuf, uint cbBufSize, out uint pcbBlobSize);
+        [PreserveSig] int GetAllocatedBlob(ref Guid guidKey, out IntPtr ppBuf, out uint pcbSize);
+        [PreserveSig] int GetUnknown(ref Guid guidKey, ref Guid riid, out IntPtr ppv);
+        [PreserveSig] int SetItem(ref Guid guidKey, IntPtr Value);
+        [PreserveSig] int DeleteItem(ref Guid guidKey);
         [PreserveSig] int DeleteAllItems();
-        [PreserveSig] int SetUINT32([In] ref Guid guidKey, uint unValue);
-        [PreserveSig] int SetUINT64([In] ref Guid guidKey, long unValue);
-        [PreserveSig] int SetDouble([In] ref Guid guidKey, double fValue);
-        [PreserveSig] int SetGUID([In] ref Guid guidKey, [In] ref Guid guidValue);
-        [PreserveSig] int SetString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] string wszValue);
-        [PreserveSig] int SetBlob([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize);
-        [PreserveSig] int SetUnknown([In] ref Guid guidKey, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
+        [PreserveSig] int SetUINT32(ref Guid guidKey, uint unValue);
+        [PreserveSig] int SetUINT64(ref Guid guidKey, long unValue);
+        [PreserveSig] int SetDouble(ref Guid guidKey, double fValue);
+        [PreserveSig] int SetGUID(ref Guid guidKey, ref Guid guidValue);
+        [PreserveSig] int SetString(ref Guid guidKey, string wszValue);
+        [PreserveSig] int SetBlob(ref Guid guidKey, IntPtr pBuf, uint cbBufSize);
+        [PreserveSig] int SetUnknown(ref Guid guidKey, IntPtr pUnknown);
         [PreserveSig] int LockStore();
         [PreserveSig] int UnlockStore();
         [PreserveSig] int GetCount(out uint pcItems);
         [PreserveSig] int GetItemByIndex(uint unIndex, out Guid pguidKey, IntPtr pValue);
-        [PreserveSig] int CopyAllItems([MarshalAs(UnmanagedType.Interface)] IMFAttributes pDest);
+        [PreserveSig] int CopyAllItems(IMFAttributes pDest);
     }
 
     // COM Interface: IMFMediaType (extends IMFAttributes)
-    [ComImport, Guid("44AE0FA8-EA31-4109-8D2E-4CAE4997C555"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFMediaType : IMFAttributes
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("44AE0FA8-EA31-4109-8D2E-4CAE4997C555")]
+    internal partial interface IMFMediaType : IMFAttributes
     {
-        // IMFAttributes methods are inherited (slots 0-30)
-        // IMFMediaType-specific methods (slots 31+):
-        [PreserveSig] new int GetItem([In] ref Guid guidKey, IntPtr pValue);
-        [PreserveSig] new int GetItemType([In] ref Guid guidKey, out uint pType);
-        [PreserveSig] new int CompareItem([In] ref Guid guidKey, IntPtr Value, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] new int Compare([MarshalAs(UnmanagedType.Interface)] IMFAttributes pTheirs, uint MatchType, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] new int GetUINT32([In] ref Guid guidKey, out uint punValue);
-        [PreserveSig] new int GetUINT64([In] ref Guid guidKey, out long punValue);
-        [PreserveSig] new int GetDouble([In] ref Guid guidKey, out double pfValue);
-        [PreserveSig] new int GetGUID([In] ref Guid guidKey, out Guid pguidValue);
-        [PreserveSig] new int GetStringLength([In] ref Guid guidKey, out uint pcchLength);
-        [PreserveSig] new int GetString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pwszValue, uint cchBufSize, out uint pcchLength);
-        [PreserveSig] new int GetAllocatedString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] out string ppwszValue, out uint pcchLength);
-        [PreserveSig] new int GetBlobSize([In] ref Guid guidKey, out uint pcbBlobSize);
-        [PreserveSig] new int GetBlob([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize, out uint pcbBlobSize);
-        [PreserveSig] new int GetAllocatedBlob([In] ref Guid guidKey, out IntPtr ppBuf, out uint pcbSize);
-        [PreserveSig] new int GetUnknown([In] ref Guid guidKey, [In] ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
-        [PreserveSig] new int SetItem([In] ref Guid guidKey, IntPtr Value);
-        [PreserveSig] new int DeleteItem([In] ref Guid guidKey);
-        [PreserveSig] new int DeleteAllItems();
-        [PreserveSig] new int SetUINT32([In] ref Guid guidKey, uint unValue);
-        [PreserveSig] new int SetUINT64([In] ref Guid guidKey, long unValue);
-        [PreserveSig] new int SetDouble([In] ref Guid guidKey, double fValue);
-        [PreserveSig] new int SetGUID([In] ref Guid guidKey, [In] ref Guid guidValue);
-        [PreserveSig] new int SetString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] string wszValue);
-        [PreserveSig] new int SetBlob([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize);
-        [PreserveSig] new int SetUnknown([In] ref Guid guidKey, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        [PreserveSig] new int LockStore();
-        [PreserveSig] new int UnlockStore();
-        [PreserveSig] new int GetCount(out uint pcItems);
-        [PreserveSig] new int GetItemByIndex(uint unIndex, out Guid pguidKey, IntPtr pValue);
-        [PreserveSig] new int CopyAllItems([MarshalAs(UnmanagedType.Interface)] IMFAttributes pDest);
-        // IMFMediaType specific
         [PreserveSig] int GetMajorType(out Guid pguidMajorType);
         [PreserveSig] int IsCompressedFormat([MarshalAs(UnmanagedType.Bool)] out bool pfCompressed);
-        [PreserveSig] int IsEqual([MarshalAs(UnmanagedType.Interface)] IMFMediaType pIMediaType, out uint pdwFlags);
+        [PreserveSig] int IsEqual(IMFMediaType pIMediaType, out uint pdwFlags);
         [PreserveSig] int GetRepresentation(Guid guidRepresentation, out IntPtr ppvRepresentation);
         [PreserveSig] int FreeRepresentation(Guid guidRepresentation, IntPtr pvRepresentation);
     }
 
     // COM Interface: IMFActivate (extends IMFAttributes)
-    [ComImport, Guid("7FEE9E9A-4A89-47A6-899C-B6A53A70FB67"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFActivate : IMFAttributes
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("7FEE9E9A-4A89-47A6-899C-B6A53A70FB67")]
+    internal partial interface IMFActivate : IMFAttributes
     {
-        // IMFAttributes inherited (re-declare with new)
-        [PreserveSig] new int GetItem([In] ref Guid guidKey, IntPtr pValue);
-        [PreserveSig] new int GetItemType([In] ref Guid guidKey, out uint pType);
-        [PreserveSig] new int CompareItem([In] ref Guid guidKey, IntPtr Value, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] new int Compare([MarshalAs(UnmanagedType.Interface)] IMFAttributes pTheirs, uint MatchType, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] new int GetUINT32([In] ref Guid guidKey, out uint punValue);
-        [PreserveSig] new int GetUINT64([In] ref Guid guidKey, out long punValue);
-        [PreserveSig] new int GetDouble([In] ref Guid guidKey, out double pfValue);
-        [PreserveSig] new int GetGUID([In] ref Guid guidKey, out Guid pguidValue);
-        [PreserveSig] new int GetStringLength([In] ref Guid guidKey, out uint pcchLength);
-        [PreserveSig] new int GetString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pwszValue, uint cchBufSize, out uint pcchLength);
-        [PreserveSig] new int GetAllocatedString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] out string ppwszValue, out uint pcchLength);
-        [PreserveSig] new int GetBlobSize([In] ref Guid guidKey, out uint pcbBlobSize);
-        [PreserveSig] new int GetBlob([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize, out uint pcbBlobSize);
-        [PreserveSig] new int GetAllocatedBlob([In] ref Guid guidKey, out IntPtr ppBuf, out uint pcbSize);
-        [PreserveSig] new int GetUnknown([In] ref Guid guidKey, [In] ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
-        [PreserveSig] new int SetItem([In] ref Guid guidKey, IntPtr Value);
-        [PreserveSig] new int DeleteItem([In] ref Guid guidKey);
-        [PreserveSig] new int DeleteAllItems();
-        [PreserveSig] new int SetUINT32([In] ref Guid guidKey, uint unValue);
-        [PreserveSig] new int SetUINT64([In] ref Guid guidKey, long unValue);
-        [PreserveSig] new int SetDouble([In] ref Guid guidKey, double fValue);
-        [PreserveSig] new int SetGUID([In] ref Guid guidKey, [In] ref Guid guidValue);
-        [PreserveSig] new int SetString([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] string wszValue);
-        [PreserveSig] new int SetBlob([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize);
-        [PreserveSig] new int SetUnknown([In] ref Guid guidKey, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        [PreserveSig] new int LockStore();
-        [PreserveSig] new int UnlockStore();
-        [PreserveSig] new int GetCount(out uint pcItems);
-        [PreserveSig] new int GetItemByIndex(uint unIndex, out Guid pguidKey, IntPtr pValue);
-        [PreserveSig] new int CopyAllItems([MarshalAs(UnmanagedType.Interface)] IMFAttributes pDest);
-        // IMFActivate specific
-        [PreserveSig] int ActivateObject([In] ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+        [PreserveSig] int ActivateObject(ref Guid riid, out IntPtr ppv);
         [PreserveSig] int ShutdownObject();
         [PreserveSig] int DetachObject();
     }
 
     // COM Interface: IMFMediaSource
-    [ComImport, Guid("279A808D-AEC7-40C8-9C6B-A6B492C78A66"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFMediaSource
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("279A808D-AEC7-40C8-9C6B-A6B492C78A66")]
+    internal partial interface IMFMediaSource
     {
         // IMFMediaEventGenerator (4 methods) - we don't use these directly
         [PreserveSig] int placeholder_GetEvent();
@@ -297,7 +235,7 @@ namespace SpawnDev.MultiMedia.Windows
         [PreserveSig] int placeholder_QueueEvent();
         // IMFMediaSource specific
         [PreserveSig] int GetCharacteristics(out uint pdwCharacteristics);
-        [PreserveSig] int CreatePresentationDescriptor([MarshalAs(UnmanagedType.Interface)] out object ppPresentationDescriptor);
+        [PreserveSig] int CreatePresentationDescriptor(out IntPtr ppPresentationDescriptor);
         [PreserveSig] int Start(IntPtr pPresentationDescriptor, IntPtr pguidTimeFormat, IntPtr pvarStartPosition);
         [PreserveSig] int Stop();
         [PreserveSig] int Pause();
@@ -305,64 +243,25 @@ namespace SpawnDev.MultiMedia.Windows
     }
 
     // COM Interface: IMFSourceReader
-    [ComImport, Guid("70AE66F2-C809-4E4F-8915-BDCB406B7993"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFSourceReader
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("70AE66F2-C809-4E4F-8915-BDCB406B7993")]
+    internal partial interface IMFSourceReader
     {
         [PreserveSig] int GetStreamSelection(uint dwStreamIndex, [MarshalAs(UnmanagedType.Bool)] out bool pfSelected);
         [PreserveSig] int SetStreamSelection(uint dwStreamIndex, [MarshalAs(UnmanagedType.Bool)] bool fSelected);
-        [PreserveSig] int GetNativeMediaType(uint dwStreamIndex, uint dwMediaTypeIndex, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppMediaType);
-        [PreserveSig] int GetCurrentMediaType(uint dwStreamIndex, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppMediaType);
-        [PreserveSig] int SetCurrentMediaType(uint dwStreamIndex, IntPtr pdwReserved, [MarshalAs(UnmanagedType.Interface)] IMFMediaType pMediaType);
-        [PreserveSig] int SetCurrentPosition([In] ref Guid guidTimeFormat, IntPtr varPosition);
-        [PreserveSig] int ReadSample(uint dwStreamIndex, uint dwControlFlags, out uint pdwActualStreamIndex, out uint pdwStreamFlags, out long pllTimestamp, [MarshalAs(UnmanagedType.Interface)] out IMFSample? ppSample);
+        [PreserveSig] int GetNativeMediaType(uint dwStreamIndex, uint dwMediaTypeIndex, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppMediaType);
+        [PreserveSig] int GetCurrentMediaType(uint dwStreamIndex, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppMediaType);
+        [PreserveSig] int SetCurrentMediaType(uint dwStreamIndex, IntPtr pdwReserved, IMFMediaType pMediaType);
+        [PreserveSig] int SetCurrentPosition(ref Guid guidTimeFormat, IntPtr varPosition);
+        [PreserveSig] int ReadSample(uint dwStreamIndex, uint dwControlFlags, out uint pdwActualStreamIndex, out uint pdwStreamFlags, out long pllTimestamp, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFSample>))] out IMFSample? ppSample);
         [PreserveSig] int Flush(uint dwStreamIndex);
-        [PreserveSig] int GetServiceForStream(uint dwStreamIndex, [In] ref Guid guidService, [In] ref Guid riid, out IntPtr ppvObject);
-        [PreserveSig] int GetPresentationAttribute(uint dwStreamIndex, [In] ref Guid guidAttribute, IntPtr pvarAttribute);
+        [PreserveSig] int GetServiceForStream(uint dwStreamIndex, ref Guid guidService, ref Guid riid, out IntPtr ppvObject);
+        [PreserveSig] int GetPresentationAttribute(uint dwStreamIndex, ref Guid guidAttribute, IntPtr pvarAttribute);
     }
 
     // COM Interface: IMFSample (extends IMFAttributes)
-    [ComImport, Guid("C40A00F2-B93A-4D80-AE8C-5A1C634F58E4"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFSample
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("C40A00F2-B93A-4D80-AE8C-5A1C634F58E4")]
+    internal partial interface IMFSample : IMFAttributes
     {
-        // IMFAttributes (31 methods) - we skip the redeclarations for brevity
-        // and only use ConvertToContiguousBuffer which is at a known vtable offset.
-        // For IMFSample, the vtable is:
-        // [0-2] IUnknown
-        // [3-33] IMFAttributes (31 methods)
-        // [34-47] IMFSample methods
-
-        // We need to pad the vtable. Declare stubs for IMFAttributes slots.
-        [PreserveSig] int GetItem_([In] ref Guid guidKey, IntPtr pValue);
-        [PreserveSig] int GetItemType_([In] ref Guid guidKey, out uint pType);
-        [PreserveSig] int CompareItem_([In] ref Guid guidKey, IntPtr Value, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] int Compare_([MarshalAs(UnmanagedType.IUnknown)] object pTheirs, uint MatchType, [MarshalAs(UnmanagedType.Bool)] out bool pbResult);
-        [PreserveSig] int GetUINT32_([In] ref Guid guidKey, out uint punValue);
-        [PreserveSig] int GetUINT64_([In] ref Guid guidKey, out long punValue);
-        [PreserveSig] int GetDouble_([In] ref Guid guidKey, out double pfValue);
-        [PreserveSig] int GetGUID_([In] ref Guid guidKey, out Guid pguidValue);
-        [PreserveSig] int GetStringLength_([In] ref Guid guidKey, out uint pcchLength);
-        [PreserveSig] int GetString_([In] ref Guid guidKey, IntPtr pwszValue, uint cchBufSize, out uint pcchLength);
-        [PreserveSig] int GetAllocatedString_([In] ref Guid guidKey, out IntPtr ppwszValue, out uint pcchLength);
-        [PreserveSig] int GetBlobSize_([In] ref Guid guidKey, out uint pcbBlobSize);
-        [PreserveSig] int GetBlob_([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize, out uint pcbBlobSize);
-        [PreserveSig] int GetAllocatedBlob_([In] ref Guid guidKey, out IntPtr ppBuf, out uint pcbSize);
-        [PreserveSig] int GetUnknown_([In] ref Guid guidKey, [In] ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
-        [PreserveSig] int SetItem_([In] ref Guid guidKey, IntPtr Value);
-        [PreserveSig] int DeleteItem_([In] ref Guid guidKey);
-        [PreserveSig] int DeleteAllItems_();
-        [PreserveSig] int SetUINT32_([In] ref Guid guidKey, uint unValue);
-        [PreserveSig] int SetUINT64_([In] ref Guid guidKey, long unValue);
-        [PreserveSig] int SetDouble_([In] ref Guid guidKey, double fValue);
-        [PreserveSig] int SetGUID_([In] ref Guid guidKey, [In] ref Guid guidValue);
-        [PreserveSig] int SetString_([In] ref Guid guidKey, [MarshalAs(UnmanagedType.LPWStr)] string wszValue);
-        [PreserveSig] int SetBlob_([In] ref Guid guidKey, IntPtr pBuf, uint cbBufSize);
-        [PreserveSig] int SetUnknown_([In] ref Guid guidKey, [MarshalAs(UnmanagedType.IUnknown)] object pUnknown);
-        [PreserveSig] int LockStore_();
-        [PreserveSig] int UnlockStore_();
-        [PreserveSig] int GetCount_(out uint pcItems);
-        [PreserveSig] int GetItemByIndex_(uint unIndex, out Guid pguidKey, IntPtr pValue);
-        [PreserveSig] int CopyAllItems_([MarshalAs(UnmanagedType.IUnknown)] object pDest);
-        // IMFSample-specific methods (after 31 IMFAttributes methods)
         [PreserveSig] int GetSampleFlags(out uint pdwSampleFlags);
         [PreserveSig] int SetSampleFlags(uint dwSampleFlags);
         [PreserveSig] int GetSampleTime(out long phnsSampleTime);
@@ -370,18 +269,18 @@ namespace SpawnDev.MultiMedia.Windows
         [PreserveSig] int GetSampleDuration(out long phnsSampleDuration);
         [PreserveSig] int SetSampleDuration(long hnsSampleDuration);
         [PreserveSig] int GetBufferCount(out uint pdwBufferCount);
-        [PreserveSig] int GetBufferByIndex(uint dwIndex, [MarshalAs(UnmanagedType.Interface)] out IMFMediaBuffer ppBuffer);
-        [PreserveSig] int ConvertToContiguousBuffer([MarshalAs(UnmanagedType.Interface)] out IMFMediaBuffer ppBuffer);
-        [PreserveSig] int AddBuffer([MarshalAs(UnmanagedType.Interface)] IMFMediaBuffer pBuffer);
+        [PreserveSig] int GetBufferByIndex(uint dwIndex, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaBuffer>))] out IMFMediaBuffer ppBuffer);
+        [PreserveSig] int ConvertToContiguousBuffer([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaBuffer>))] out IMFMediaBuffer ppBuffer);
+        [PreserveSig] int AddBuffer(IMFMediaBuffer pBuffer);
         [PreserveSig] int RemoveBufferByIndex(uint dwIndex);
         [PreserveSig] int RemoveAllBuffers();
         [PreserveSig] int GetTotalLength(out uint pcbTotalLength);
-        [PreserveSig] int CopyToBuffer([MarshalAs(UnmanagedType.Interface)] IMFMediaBuffer pBuffer);
+        [PreserveSig] int CopyToBuffer(IMFMediaBuffer pBuffer);
     }
 
     // COM Interface: IMFMediaBuffer
-    [ComImport, Guid("045FA593-8799-42B8-BC8D-8968C6453507"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFMediaBuffer
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("045FA593-8799-42B8-BC8D-8968C6453507")]
+    internal partial interface IMFMediaBuffer
     {
         [PreserveSig] int Lock(out IntPtr ppbBuffer, out int pcbMaxLength, out int pcbCurrentLength);
         [PreserveSig] int Unlock();

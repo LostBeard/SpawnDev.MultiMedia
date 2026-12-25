@@ -69,7 +69,7 @@ namespace SpawnDev.MultiMedia.Windows
             {
                 if (videoTrack != null || (requestedDeviceId != null && symbolicLink != requestedDeviceId))
                 {
-                    Marshal.ReleaseComObject(activate);
+                    Com.Release(activate);
                     continue;
                 }
                 candidates++;
@@ -80,7 +80,7 @@ namespace SpawnDev.MultiMedia.Windows
                 catch (Exception ex)
                 {
                     failures.Add(new InvalidOperationException($"MediaFoundation could not open '{label}': {ex.Message}", ex));
-                    try { Marshal.ReleaseComObject(activate); } catch { }
+                    try { Com.Release(activate); } catch { }
                 }
             }
 
@@ -92,7 +92,7 @@ namespace SpawnDev.MultiMedia.Windows
                 {
                     if (videoTrack != null || (requestedDeviceId != null && devicePath != requestedDeviceId))
                     {
-                        if (moniker != null) Marshal.ReleaseComObject(moniker);
+                        if (moniker != null) Com.Release(moniker);
                         continue;
                     }
                     if (moniker == null) continue;
@@ -104,7 +104,7 @@ namespace SpawnDev.MultiMedia.Windows
                     catch (Exception ex)
                     {
                         failures.Add(new InvalidOperationException($"DirectShow could not open '{label}': {ex.Message}", ex));
-                        try { Marshal.ReleaseComObject(moniker); } catch { }
+                        try { Com.Release(moniker); } catch { }
                     }
                 }
             }
@@ -136,7 +136,7 @@ namespace SpawnDev.MultiMedia.Windows
             foreach (var (device, _, _) in audioDevices)
             {
                 if (!ReferenceEquals(device, selectedDevice))
-                    Marshal.ReleaseComObject(device);
+                    Com.Release(device);
             }
 
             if (selectedDevice == null)
@@ -195,7 +195,7 @@ namespace SpawnDev.MultiMedia.Windows
                     GroupId = "",
                 });
                 seenVideoIds.Add(symbolicLink);
-                Marshal.ReleaseComObject(activate);
+                Com.Release(activate);
             }
 
             // DirectShow catches virtual cameras that MF may miss
@@ -213,7 +213,7 @@ namespace SpawnDev.MultiMedia.Windows
                     });
                     seenVideoIds.Add(devicePath);
                 }
-                if (dshowMoniker != null) Marshal.ReleaseComObject(dshowMoniker);
+                if (dshowMoniker != null) Com.Release(dshowMoniker);
             }
 
             // Audio capture devices (microphones) via WASAPI
@@ -227,7 +227,7 @@ namespace SpawnDev.MultiMedia.Windows
                     Label = label,
                     GroupId = "",
                 });
-                Marshal.ReleaseComObject(device);
+                Com.Release(device);
             }
 
             // Audio render devices (speakers/headphones) via WASAPI
@@ -241,7 +241,7 @@ namespace SpawnDev.MultiMedia.Windows
                     Label = label,
                     GroupId = "",
                 });
-                Marshal.ReleaseComObject(device);
+                Com.Release(device);
             }
 
             return Task.FromResult(devices.ToArray());
@@ -275,7 +275,7 @@ namespace SpawnDev.MultiMedia.Windows
                         var activatePtr = Marshal.ReadIntPtr(devicesPtr, (int)(i * IntPtr.Size));
                         if (activatePtr == IntPtr.Zero) continue;
 
-                        var activate = (IMFActivate)Marshal.GetObjectForIUnknown(activatePtr);
+                        var activate = Com.Wrap<IMFActivate>(activatePtr);
                         Marshal.Release(activatePtr);
 
                         // Get friendly name
@@ -300,7 +300,7 @@ namespace SpawnDev.MultiMedia.Windows
             }
             finally
             {
-                Marshal.ReleaseComObject(attrs);
+                Com.Release(attrs);
             }
 
             return result.ToArray();
@@ -357,7 +357,7 @@ namespace SpawnDev.MultiMedia.Windows
                                 }
                                 finally
                                 {
-                                    Marshal.ReleaseComObject(store);
+                                    Com.Release(store);
                                 }
                             }
 
@@ -366,12 +366,12 @@ namespace SpawnDev.MultiMedia.Windows
                     }
                     finally
                     {
-                        Marshal.ReleaseComObject(collection);
+                        Com.Release(collection);
                     }
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(enumerator);
+                    Com.Release(enumerator);
                 }
             }
             catch (Exception)
@@ -446,23 +446,23 @@ namespace SpawnDev.MultiMedia.Windows
                                 }
                                 finally
                                 {
-                                    Marshal.ReleaseComObject(bag);
+                                    Com.Release(bag);
                                 }
                             }
                             finally
                             {
-                                if (moniker != null) Marshal.ReleaseComObject(moniker);
+                                if (moniker != null) Com.Release(moniker);
                             }
                         }
                     }
                     finally
                     {
-                        Marshal.ReleaseComObject(monikerEnum);
+                        Com.Release(monikerEnum);
                     }
                 }
                 finally
                 {
-                    Marshal.ReleaseComObject(devEnum);
+                    Com.Release(devEnum);
                 }
             }
             catch (Exception)

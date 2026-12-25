@@ -95,9 +95,9 @@ namespace SpawnDev.MultiMedia.Windows
             track._activate = activate;
 
             // Activate the media source
-            var iidMediaSource = typeof(IMFMediaSource).GUID;
-            MF.ThrowOnFailure(activate.ActivateObject(ref iidMediaSource, out var sourceObj));
-            track._mediaSource = (IMFMediaSource)sourceObj;
+            var iidMediaSource = MF.IID_IMFMediaSource;
+            MF.ThrowOnFailure(activate.ActivateObject(ref iidMediaSource, out var source));
+            track._mediaSource = Com.Take<IMFMediaSource>(source);
 
             // Create source reader
             MF.ThrowOnFailure(MF.MFCreateSourceReaderFromMediaSource(
@@ -117,7 +117,7 @@ namespace SpawnDev.MultiMedia.Windows
 
             var hr = track._sourceReader.SetCurrentMediaType(
                 MF.MF_SOURCE_READER_FIRST_VIDEO_STREAM, IntPtr.Zero, outputType);
-            Marshal.ReleaseComObject(outputType);
+            Com.Release(outputType);
 
             if (hr >= 0)
             {
@@ -132,7 +132,7 @@ namespace SpawnDev.MultiMedia.Windows
                 var stKey = MF.MF_MT_SUBTYPE;
                 currentType.GetGUID(ref stKey, out var nativeSubtype);
                 track._outputFormat = MF.SubtypeToPixelFormat(nativeSubtype) ?? VideoPixelFormat.NV12;
-                Marshal.ReleaseComObject(currentType);
+                Com.Release(currentType);
             }
 
             // Read actual output dimensions
@@ -402,7 +402,7 @@ namespace SpawnDev.MultiMedia.Windows
             }
             finally
             {
-                Marshal.ReleaseComObject(mediaType);
+                Com.Release(mediaType);
             }
         }
 
@@ -460,14 +460,14 @@ namespace SpawnDev.MultiMedia.Windows
                                 }
                                 finally
                                 {
-                                    Marshal.ReleaseComObject(buffer);
+                                    Com.Release(buffer);
                                 }
                             }
                         }
                     }
                     finally
                     {
-                        Marshal.ReleaseComObject(sample);
+                        Com.Release(sample);
                     }
                 }
             }
@@ -563,19 +563,19 @@ namespace SpawnDev.MultiMedia.Windows
             // MediaFoundation cleanup
             if (_sourceReader != null)
             {
-                Marshal.ReleaseComObject(_sourceReader);
+                Com.Release(_sourceReader);
                 _sourceReader = null;
             }
             if (_mediaSource != null)
             {
                 try { _mediaSource.Shutdown(); } catch { }
-                Marshal.ReleaseComObject(_mediaSource);
+                Com.Release(_mediaSource);
                 _mediaSource = null;
             }
             if (_activate != null)
             {
                 try { _activate.ShutdownObject(); } catch { }
-                Marshal.ReleaseComObject(_activate);
+                Com.Release(_activate);
                 _activate = null;
             }
 
@@ -588,11 +588,11 @@ namespace SpawnDev.MultiMedia.Windows
             {
                 try { sg.SetCallback(null, 1); } catch { }
             }
-            if (_dsNullRenderer != null) { try { Marshal.ReleaseComObject(_dsNullRenderer); } catch { } _dsNullRenderer = null; }
-            if (_dsGrabberComObject != null) { try { Marshal.ReleaseComObject(_dsGrabberComObject); } catch { } _dsGrabberComObject = null; }
-            if (_dsSourceFilter != null) { try { Marshal.ReleaseComObject(_dsSourceFilter); } catch { } _dsSourceFilter = null; }
-            if (_dsCaptureGraphBuilder != null) { try { Marshal.ReleaseComObject(_dsCaptureGraphBuilder); } catch { } _dsCaptureGraphBuilder = null; }
-            if (_dsGraphBuilder != null) { try { Marshal.ReleaseComObject(_dsGraphBuilder); } catch { } _dsGraphBuilder = null; }
+            if (_dsNullRenderer != null) { try { Com.Release(_dsNullRenderer); } catch { } _dsNullRenderer = null; }
+            if (_dsGrabberComObject != null) { try { Com.Release(_dsGrabberComObject); } catch { } _dsGrabberComObject = null; }
+            if (_dsSourceFilter != null) { try { Com.Release(_dsSourceFilter); } catch { } _dsSourceFilter = null; }
+            if (_dsCaptureGraphBuilder != null) { try { Com.Release(_dsCaptureGraphBuilder); } catch { } _dsCaptureGraphBuilder = null; }
+            if (_dsGraphBuilder != null) { try { Com.Release(_dsGraphBuilder); } catch { } _dsGraphBuilder = null; }
 
             // Brief delay to let COM fully release device handles
             Thread.Sleep(50);

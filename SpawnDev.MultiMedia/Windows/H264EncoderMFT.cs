@@ -80,14 +80,10 @@ namespace SpawnDev.MultiMedia.Windows
 
         private void CreateTransform()
         {
-            var clsid = H264MFT.CLSID_MSH264EncoderMFT;
-            var iidTransform = typeof(IMFTransform).GUID;
-            int hr = H264MFT.CoCreateInstance(ref clsid, IntPtr.Zero, H264MFT.CLSCTX_INPROC_SERVER, ref iidTransform, out var unk);
-            MF.ThrowOnFailure(hr);
-            _transform = (IMFTransform)unk;
+            _transform = Com.Create<IMFTransform>(H264MFT.CLSID_MSH264EncoderMFT);
 
             // Same object exposes ICodecAPI via QueryInterface.
-            _codecApi = (ICodecAPI)unk;
+            _codecApi = (ICodecAPI)_transform;
         }
 
         private void ConfigureCodecApi()
@@ -268,15 +264,19 @@ namespace SpawnDev.MultiMedia.Windows
 
             hr = H264MFT.MFCreateSample(out var sample);
             MF.ThrowOnFailure(hr);
-            hr = sample.AddBuffer(buffer);
-            MF.ThrowOnFailure(hr);
-            hr = sample.SetSampleTime(timestamp100ns);
-            MF.ThrowOnFailure(hr);
-            hr = sample.SetSampleDuration(duration100ns);
-            MF.ThrowOnFailure(hr);
-
-            hr = _transform!.ProcessInput(0, sample, 0);
-            MF.ThrowOnFailure(hr);
+            try
+            {
+                MF.ThrowOnFailure(sample.AddBuffer(buffer));
+                MF.ThrowOnFailure(sample.SetSampleTime(timestamp100ns));
+                MF.ThrowOnFailure(sample.SetSampleDuration(duration100ns));
+                MF.ThrowOnFailure(_transform!.ProcessInput(0, sample, 0));
+            }
+            finally
+            {
+                // the encoder holds references of its own for as long as it needs the picture
+                Com.Release(sample);
+                Com.Release(buffer);
+            }
 
             output = DrainOutput();
         }
@@ -292,7 +292,7 @@ namespace SpawnDev.MultiMedia.Windows
 
             int hr = _transform.GetOutputStreamInfo(0, out var outInfo);
             MF.ThrowOnFailure(hr);
-            bool providesSamples = (outInfo.dwFlags & 0x3) != 0;  // _PROVIDES_SAMPLES | _CAN_PROVIDE_SAMPLES
+            bool providesSamples = (outInfo.dwFlags & 0x100) != 0;  // MFT_OUTPUT_STREAM_PROVIDES_SAMPLES (0x3, asked for until 2.6.3, says that a sample is one whole picture)
 
             var collected = new List<byte>();
             while (true)
@@ -312,16 +312,20 @@ namespace SpawnDev.MultiMedia.Windows
                 var outArr = new H264MFT.MFT_OUTPUT_DATA_BUFFER[1];
                 outArr[0].dwStreamID = 0;
                 outArr[0].pSample = outSample != null
-                    ? Marshal.GetIUnknownForObject(outSample)
+                    ? Com.Pointer(outSample)
                     : IntPtr.Zero;
 
-                hr = _transform.ProcessOutput(0, 1, outArr, out _);
+                hr = _transform.ProcessOutput(0, 1, ref outArr[0], out _);
 
-                // Release the IUnknown ref we added (ProcessOutput holds its own ref on
-                // success; on failure our ref is the only one). Do this before any branch.
-                if (outArr[0].pSample != IntPtr.Zero)
-                    Marshal.Release(outArr[0].pSample);
+                // Ours with the reference Pointer added, or one the MFT made and handed over: either way this reference is ours to release, once the bytes are out.
+                var returned = outArr[0].pSample;
 
+                if (hr < 0)
+                {
+                    if (returned != IntPtr.Zero) Marshal.Release(returned);
+                    Com.Release(outSample);
+                    Com.Release(outBuffer);
+                }
                 if (hr == H264MFT.MF_E_TRANSFORM_NEED_MORE_INPUT)
                 {
                     // Normal - no output this round. Stop draining.
@@ -337,25 +341,28 @@ namespace SpawnDev.MultiMedia.Windows
                 MF.ThrowOnFailure(hr);
 
                 // Pull encoded bytes out of the sample's buffer.
-                if (outSample != null)
+                var done = outSample ?? Com.Wrap<IMFSample>(returned);
+                try
                 {
-                    hr = outSample.ConvertToContiguousBuffer(out var contig);
-                    MF.ThrowOnFailure(hr);
-                    hr = contig.Lock(out var pOut, out _, out var curLen);
-                    MF.ThrowOnFailure(hr);
+                    MF.ThrowOnFailure(done.ConvertToContiguousBuffer(out var contig));
                     try
                     {
-                        var chunk = new byte[curLen];
-                        Marshal.Copy(pOut, chunk, 0, curLen);
-                        collected.AddRange(chunk);
+                        MF.ThrowOnFailure(contig.Lock(out var pOut, out _, out var curLen));
+                        try
+                        {
+                            var chunk = new byte[curLen];
+                            Marshal.Copy(pOut, chunk, 0, curLen);
+                            collected.AddRange(chunk);
+                        }
+                        finally { contig.Unlock(); }
                     }
-                    finally
-                    {
-                        contig.Unlock();
-                    }
-                    Marshal.ReleaseComObject(contig);
-                    Marshal.ReleaseComObject(outSample);
-                    if (outBuffer != null) Marshal.ReleaseComObject(outBuffer);
+                    finally { Com.Release(contig); }
+                }
+                finally
+                {
+                    if (returned != IntPtr.Zero) Marshal.Release(returned);
+                    Com.Release(done);
+                    Com.Release(outBuffer);
                 }
             }
 
@@ -391,7 +398,7 @@ namespace SpawnDev.MultiMedia.Windows
                 }
                 catch { /* best-effort teardown */ }
 
-                Marshal.ReleaseComObject(_transform);
+                Com.Release(_transform);
                 _transform = null;
             }
 

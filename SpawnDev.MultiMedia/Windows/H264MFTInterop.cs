@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SpawnDev.MultiMedia.Windows
 {
@@ -13,7 +14,7 @@ namespace SpawnDev.MultiMedia.Windows
     /// - IMFTransform: https://learn.microsoft.com/en-us/windows/win32/api/mftransform/nn-mftransform-imftransform
     /// - ICodecAPI: https://learn.microsoft.com/en-us/windows/win32/api/strmif/nn-strmif-icodecapi
     /// </summary>
-    internal static class H264MFT
+    internal static partial class H264MFT
     {
         // COM class ID for Microsoft's H.264 Encoder MFT (software or hardware, OS selects).
         public static readonly Guid CLSID_MSH264EncoderMFT =
@@ -125,25 +126,25 @@ namespace SpawnDev.MultiMedia.Windows
         }
 
         // Ole32.dll - COM activation.
-        [DllImport("ole32.dll", ExactSpelling = true)]
-        public static extern int CoCreateInstance(
-            [In] ref Guid rclsid,
+        [LibraryImport("ole32.dll")]
+        public static partial int CoCreateInstance(
+            ref Guid rclsid,
             IntPtr pUnkOuter,
             uint dwClsContext,
-            [In] ref Guid riid,
-            [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
+            ref Guid riid,
+            out IntPtr ppv);
 
         public const uint CLSCTX_INPROC_SERVER = 0x1;
 
         // mfplat.dll - sample + buffer creation + copying.
-        [DllImport("mfplat.dll", ExactSpelling = true)]
-        public static extern int MFCreateSample(
-            [MarshalAs(UnmanagedType.Interface)] out IMFSample ppIMFSample);
+        [LibraryImport("mfplat.dll")]
+        public static partial int MFCreateSample(
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFSample>))] out IMFSample ppIMFSample);
 
-        [DllImport("mfplat.dll", ExactSpelling = true)]
-        public static extern int MFCreateMemoryBuffer(
+        [LibraryImport("mfplat.dll")]
+        public static partial int MFCreateMemoryBuffer(
             uint cbMaxLength,
-            [MarshalAs(UnmanagedType.Interface)] out IMFMediaBuffer ppBuffer);
+            [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaBuffer>))] out IMFMediaBuffer ppBuffer);
 
         // Helper: pack width/height into a single UINT64 for MF_MT_FRAME_SIZE etc.
         public static long PackLong(uint high, uint low) => ((long)high << 32) | low;
@@ -152,37 +153,37 @@ namespace SpawnDev.MultiMedia.Windows
     // COM Interface: IMFTransform - the MFT itself (encoder/decoder/processor).
     // Guid from mftransform.h. Only the methods we use are declared fully; others are
     // padded as placeholders to keep vtable slots correct.
-    [ComImport, Guid("BF94C121-5B05-4E6F-8000-BA598961414D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface IMFTransform
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("BF94C121-5B05-4E6F-8000-BA598961414D")]
+    internal partial interface IMFTransform
     {
         // Slot 3-8: stream enumeration + counts. We don't need to configure stream counts
         // (encoder is 1-in / 1-out which is the default).
         [PreserveSig] int GetStreamLimits(out uint pdwInputMinimum, out uint pdwInputMaximum, out uint pdwOutputMinimum, out uint pdwOutputMaximum);
         [PreserveSig] int GetStreamCount(out uint pcInputStreams, out uint pcOutputStreams);
-        [PreserveSig] int GetStreamIDs(uint dwInputIDArraySize, [Out] uint[] pdwInputIDs, uint dwOutputIDArraySize, [Out] uint[] pdwOutputIDs);
+        [PreserveSig] int GetStreamIDs(uint dwInputIDArraySize, IntPtr pdwInputIDs, uint dwOutputIDArraySize, IntPtr pdwOutputIDs);
         [PreserveSig] int GetInputStreamInfo(uint dwInputStreamID, out MFT_INPUT_STREAM_INFO pStreamInfo);
         [PreserveSig] int GetOutputStreamInfo(uint dwOutputStreamID, out MFT_OUTPUT_STREAM_INFO pStreamInfo);
-        [PreserveSig] int GetAttributes([MarshalAs(UnmanagedType.Interface)] out IMFAttributes pAttributes);
+        [PreserveSig] int GetAttributes([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFAttributes>))] out IMFAttributes pAttributes);
 
         // Slot 9-10: per-stream attributes (not used).
-        [PreserveSig] int GetInputStreamAttributes(uint dwInputStreamID, [MarshalAs(UnmanagedType.Interface)] out IMFAttributes pAttributes);
-        [PreserveSig] int GetOutputStreamAttributes(uint dwOutputStreamID, [MarshalAs(UnmanagedType.Interface)] out IMFAttributes pAttributes);
+        [PreserveSig] int GetInputStreamAttributes(uint dwInputStreamID, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFAttributes>))] out IMFAttributes pAttributes);
+        [PreserveSig] int GetOutputStreamAttributes(uint dwOutputStreamID, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFAttributes>))] out IMFAttributes pAttributes);
 
         // Slot 11-12: stream add/remove (not used).
         [PreserveSig] int DeleteInputStream(uint dwStreamID);
-        [PreserveSig] int AddInputStreams(uint cStreams, [In] uint[] adwStreamIDs);
+        [PreserveSig] int AddInputStreams(uint cStreams, IntPtr adwStreamIDs);
 
         // Slot 13-14: enumerate available types.
-        [PreserveSig] int GetInputAvailableType(uint dwInputStreamID, uint dwTypeIndex, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppType);
-        [PreserveSig] int GetOutputAvailableType(uint dwOutputStreamID, uint dwTypeIndex, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppType);
+        [PreserveSig] int GetInputAvailableType(uint dwInputStreamID, uint dwTypeIndex, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppType);
+        [PreserveSig] int GetOutputAvailableType(uint dwOutputStreamID, uint dwTypeIndex, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppType);
 
         // Slot 15-16: set the active input/output media type.
-        [PreserveSig] int SetInputType(uint dwInputStreamID, [MarshalAs(UnmanagedType.Interface)] IMFMediaType pType, uint dwFlags);
-        [PreserveSig] int SetOutputType(uint dwOutputStreamID, [MarshalAs(UnmanagedType.Interface)] IMFMediaType pType, uint dwFlags);
+        [PreserveSig] int SetInputType(uint dwInputStreamID, IMFMediaType pType, uint dwFlags);
+        [PreserveSig] int SetOutputType(uint dwOutputStreamID, IMFMediaType pType, uint dwFlags);
 
         // Slot 17-18: get the active type.
-        [PreserveSig] int GetInputCurrentType(uint dwInputStreamID, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppType);
-        [PreserveSig] int GetOutputCurrentType(uint dwOutputStreamID, [MarshalAs(UnmanagedType.Interface)] out IMFMediaType ppType);
+        [PreserveSig] int GetInputCurrentType(uint dwInputStreamID, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppType);
+        [PreserveSig] int GetOutputCurrentType(uint dwOutputStreamID, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IMFMediaType>))] out IMFMediaType ppType);
 
         // Slot 19-20: input/output status.
         [PreserveSig] int GetInputStatus(uint dwInputStreamID, out uint pdwFlags);
@@ -198,28 +199,28 @@ namespace SpawnDev.MultiMedia.Windows
         [PreserveSig] int ProcessMessage(uint eMessage, UIntPtr ulParam);
 
         // Slot 24-25: the actual encode path.
-        [PreserveSig] int ProcessInput(uint dwInputStreamID, [MarshalAs(UnmanagedType.Interface)] IMFSample pSample, uint dwFlags);
+        [PreserveSig] int ProcessInput(uint dwInputStreamID, IMFSample pSample, uint dwFlags);
         [PreserveSig] int ProcessOutput(uint dwFlags, uint cOutputBufferCount,
-            [In, Out, MarshalAs(UnmanagedType.LPArray)] H264MFT.MFT_OUTPUT_DATA_BUFFER[] pOutputSamples, out uint pdwStatus);
+            ref H264MFT.MFT_OUTPUT_DATA_BUFFER pOutputSamples, out uint pdwStatus);      // one: these transforms have one output
     }
 
     // COM Interface: ICodecAPI - runtime codec property configuration (low-latency mode,
     // bitrate, rate-control mode, etc.). Same instance as the IMFTransform, obtained via
     // QueryInterface.
-    [ComImport, Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    internal interface ICodecAPI
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16), Guid("901db4c7-31ce-41a2-85dc-8fa0bf41b8da")]
+    internal partial interface ICodecAPI
     {
-        [PreserveSig] int IsSupported([In] ref Guid Api);
-        [PreserveSig] int IsModifiable([In] ref Guid Api);
-        [PreserveSig] int GetParameterRange([In] ref Guid Api, IntPtr ValueMin, IntPtr ValueMax, IntPtr SteppingDelta);
-        [PreserveSig] int GetParameterValues([In] ref Guid Api, IntPtr Values, out uint ValuesCount);
-        [PreserveSig] int GetDefaultValue([In] ref Guid Api, IntPtr Value);
-        [PreserveSig] int GetValue([In] ref Guid Api, IntPtr Value);
-        [PreserveSig] int SetValue([In] ref Guid Api, [In] ref H264MFT.PROPVARIANT Value);
-        [PreserveSig] int RegisterForEvent([In] ref Guid Api, IntPtr userData);
-        [PreserveSig] int UnregisterForEvent([In] ref Guid Api);
+        [PreserveSig] int IsSupported(ref Guid Api);
+        [PreserveSig] int IsModifiable(ref Guid Api);
+        [PreserveSig] int GetParameterRange(ref Guid Api, IntPtr ValueMin, IntPtr ValueMax, IntPtr SteppingDelta);
+        [PreserveSig] int GetParameterValues(ref Guid Api, IntPtr Values, out uint ValuesCount);
+        [PreserveSig] int GetDefaultValue(ref Guid Api, IntPtr Value);
+        [PreserveSig] int GetValue(ref Guid Api, IntPtr Value);
+        [PreserveSig] int SetValue(ref Guid Api, ref H264MFT.PROPVARIANT Value);
+        [PreserveSig] int RegisterForEvent(ref Guid Api, IntPtr userData);
+        [PreserveSig] int UnregisterForEvent(ref Guid Api);
         [PreserveSig] int SetAllDefaults();
-        [PreserveSig] int SetValueWithNotify([In] ref Guid Api, IntPtr Value, out IntPtr ChangedParam, out uint ChangedParamCount);
+        [PreserveSig] int SetValueWithNotify(ref Guid Api, IntPtr Value, out IntPtr ChangedParam, out uint ChangedParamCount);
         [PreserveSig] int SetAllDefaultsWithNotify(IntPtr ChangedParam, out uint ChangedParamCount);
         [PreserveSig] int GetAllSettings(IntPtr store);
         [PreserveSig] int SetAllSettings(IntPtr store);
