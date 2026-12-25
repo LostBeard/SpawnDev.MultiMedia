@@ -23,6 +23,10 @@
 		<NoPackageAnalysis>true</NoPackageAnalysis>
 		<EnableDefaultCompileItems>true</EnableDefaultCompileItems>
 		<IsPackable>true</IsPackable>
+		<!-- An app may leave out what it does not use. Not IsAotCompatible yet: the Windows part uses built-in COM, which Native AOT has not (Plans/PLAN-trim-aot.md). The analyzers are on, so that nothing new is added. -->
+		<IsTrimmable>true</IsTrimmable>
+		<EnableAotAnalyzer>true</EnableAotAnalyzer>
+		<EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
 		<LangVersion>latest</LangVersion>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<NoWarn>$(NoWarn);CS1591</NoWarn>
